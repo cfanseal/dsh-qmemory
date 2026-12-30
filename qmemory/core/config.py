@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""路径约定：默认 DB 放在项目根的 .qmemory/qmemory.db。
+"""路径约定：默认 DB 放在项目根的 .qmemory/qMemory.db。
 
 优先级：显式参数 > 环境变量 QMEMORY_DB > 从 cwd 向上找到的最近 .qmemory/ 目录 > cwd/.qmemory/
 项目内记忆：每个项目一份 DB，不跨项目共享。
@@ -11,8 +11,20 @@ from pathlib import Path
 
 ENV_DB = "QMEMORY_DB"
 DIR_NAME = ".qmemory"
-DB_NAME = "qmemory.db"
+DB_NAME = "qMemory.db"
+LEGACY_DB_NAME = "qmemory.db"   # 0.1 的旧文件名；存在时自动迁到 DB_NAME
 MAX_UP = 6
+
+
+def _db_in(d: Path) -> Path:
+    """目录里取库文件：新名优先；只有旧名 qmemory.db 时自动迁移到 qMemory.db。"""
+    new, old = d / DB_NAME, d / LEGACY_DB_NAME
+    if not new.exists() and old.exists():
+        try:
+            old.rename(new)
+        except OSError:
+            return old
+    return new
 
 
 def default_db_path(cwd=None) -> Path:
@@ -23,7 +35,7 @@ def default_db_path(cwd=None) -> Path:
     chain = [cur] + list(cur.parents)[:MAX_UP]
     for p in chain:
         if (p / DIR_NAME).is_dir():
-            return p / DIR_NAME / DB_NAME
+            return _db_in(p / DIR_NAME)
     return cur / DIR_NAME / DB_NAME
 
 

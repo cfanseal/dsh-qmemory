@@ -134,4 +134,4 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 - **别把展示当采用**：`recall` 记 `shown`；`use` 才记 `hits` —— 这是整个反馈信号的根。
 - **别让 brightness 变成常量**：`audit` 的 `brightness-flat` / `strength-flat` 会在没有区分度时报警。
 - **别绕过 `remember`**：直接 `node_put` 不会强制 `as_of/falsified_by`（`audit` 会报 `missing-falsified`）。
-- **导出目录不要当唯一数据**：`.qmemory/qmemory.db` 才是真源；删了 `memory/` 用 `qmemory export` 重建。
+- **导出目录不要当唯一数据**：`.qmemory/qMemory.db` 才是真源；删了 `memory/` 用 `qmemory export` 重建。

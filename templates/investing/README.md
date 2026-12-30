@@ -10,7 +10,7 @@
 ## 怎么加载
 
 ```bash
-python examples/load_seed.py templates/investing/seed.jsonl --db .qmemory/qmemory.db
+python examples/load_seed.py templates/investing/seed.jsonl --db .qmemory/qMemory.db
 ```
 
 加载后：

@@ -4,7 +4,7 @@
 
 # AGENTS · dsh-qMemory
 
-本项目 = 一个「项目内记忆星图」。**知识真源只有一个**：`.qmemory/qmemory.db`（SQLite）；
+本项目 = 一个「项目内记忆星图」。**知识真源只有一个**：`.qmemory/qMemory.db`（SQLite）；
 `memory/` 目录只是 `qmemory export` 出来的**可观察视图**，可随时重建。
 
 ## 记忆怎么用（4 条）

@@ -14,7 +14,7 @@ import { join, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const name = "dsh-plugin-qMemory";
-export const version = "0.1.0";
+export const version = "0.2.0";
 export const inject = ["agents"];
 
 export const QMEMORY_MARK = process.env.QMEMORY_MARK || "<!-- qMemory:on -->";

@@ -2,7 +2,7 @@
 """把一份 seed.jsonl（模板 / 语料）加载进 qMemory 数据库。
 
 用法：
-    python examples/load_seed.py templates/investing/seed.jsonl --db .qmemory/qmemory.db
+    python examples/load_seed.py templates/investing/seed.jsonl --db .qmemory/qMemory.db
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from qmemory.core.store import Store  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser(description="加载 seed.jsonl 到 qMemory")
     ap.add_argument("seed")
-    ap.add_argument("--db", default=".qmemory/qmemory.db")
+    ap.add_argument("--db", default=".qmemory/qMemory.db")
     a = ap.parse_args()
 
     rows = []

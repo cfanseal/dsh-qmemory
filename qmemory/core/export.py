@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """memory/ 目录导出与回灌 —— 「知识库纯 DB，memory 目录只是可观察的导出视图」。
 
-- 真源：SQLite（.qmemory/qmemory.db）
+- 真源：SQLite（.qmemory/qMemory.db）
 - export_markdown：每个节点一个 .md（front matter + claim + body + 边 + 采用记录）+ INDEX.md + _star_map.json
 - import_markdown：把 .md 读回 DB（只回灌知识字段，不回灌 hits/shown 这类运行账）
 """
@@ -75,7 +75,7 @@ def export_markdown(store, out_dir, *, today=None) -> dict:
     idx = "\n".join([
         "# qMemory · memory 导出索引",
         "",
-        "> 真源是 SQLite（.qmemory/qmemory.db）；这个目录只是**可观察的导出视图**，可随时用 `qmemory export` 重建。",
+        "> 真源是 SQLite（.qmemory/qMemory.db）；这个目录只是**可观察的导出视图**，可随时用 `qmemory export` 重建。",
         "",
         "- 节点 %d ｜ 边 %d ｜ 导出时间 %s" % (len(nodes), len(store.edge_list()), graph._d(today).isoformat()),
         "",

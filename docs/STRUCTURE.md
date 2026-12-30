@@ -86,13 +86,13 @@ qMemory/
 
 | 路径 | 谁创建 | 说明 |
 |---|---|---|
-| `.qmemory/qmemory.db` | `qmemory init` / 首次任意命令 | **知识库唯一真源**（SQLite） |
+| `.qmemory/qMemory.db` | `qmemory init` / 首次任意命令 | **知识库唯一真源**（SQLite） |
 | `.qmemory/qmemory_plugin.log` | 插件 | 插件运行日志 |
 | `.qmemory/brief_sent.json` | 插件 | 每会话每天一次 brief 的幂等账 |
 | `memory/` | `qmemory export --dir memory` | 导出观察目录（每节点一 `.md` + `INDEX.md` + `_star_map.json`），可重建、可 `import` 回灌 |
 | `ui/index.html` | `qmemory ui -o ui/index.html` | 单文件静态星图，可重建 |
 
-> 删除 `memory/` 或 `ui/` 不丢数据；删除 `.qmemory/qmemory.db` 才是真删库。
+> 删除 `memory/` 或 `ui/` 不丢数据；删除 `.qmemory/qMemory.db` 才是真删库。
 
 ## 4. 测试目录（`tests/`）
 

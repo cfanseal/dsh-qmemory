@@ -396,7 +396,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="qmemory",
         description="dsh-qMemory —— 会自我校验、可量化的项目内记忆星图（MIT）",
     )
-    p.add_argument("--db", default=None, help="SQLite 路径（默认项目内 .qmemory/qmemory.db）")
+    p.add_argument("--db", default=None, help="SQLite 路径（默认项目内 .qmemory/qMemory.db）")
     p.add_argument("--version", action="version", version="dsh-qmemory " + __version__)
 
     common = argparse.ArgumentParser(add_help=False)

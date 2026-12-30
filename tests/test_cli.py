@@ -19,7 +19,7 @@ class TestCLI(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
-        self.db = os.path.join(self.tmp.name, "proj", ".qmemory", "qmemory.db")
+        self.db = os.path.join(self.tmp.name, "proj", ".qmemory", "qMemory.db")
 
     def run_cli(self, *args, expect=0):
         out, err = io.StringIO(), io.StringIO()
@@ -140,7 +140,18 @@ class TestConfig(unittest.TestCase):
             proj = Path(d) / "proj"
             (proj / ".qmemory").mkdir(parents=True)
             p = config.default_db_path(cwd=str(proj / "sub"))
-            self.assertEqual(p, (proj / ".qmemory" / "qmemory.db").resolve())
+            self.assertEqual(p, (proj / ".qmemory" / "qMemory.db").resolve())
+
+    def test_legacy_db_migrates(self):
+        from qmemory.core import config
+        with tempfile.TemporaryDirectory() as d:
+            proj = Path(d) / "proj"
+            qm = proj / ".qmemory"
+            qm.mkdir(parents=True)
+            (qm / "qmemory.db").write_text("x")
+            p = config.default_db_path(cwd=str(proj))
+            self.assertEqual(p.name, "qMemory.db")
+            self.assertTrue(p.exists())
 
     def test_env_db(self):
         from qmemory.core import config

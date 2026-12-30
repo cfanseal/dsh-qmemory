@@ -10,7 +10,7 @@
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
-| 数据位置 | 项目内 `.qmemory/qmemory.db`（不跨项目、不上云） |
+| 数据位置 | 项目内 `.qmemory/qMemory.db`（不跨项目、不上云） |
 
 > benchmark 是**自带的小型回归基准**（脚本 + 数据集都在仓库里，可复跑），不是第三方评测；
 > 见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md) 与 `bench/README.md`。
@@ -48,7 +48,7 @@ qmemory --help
 ```
 
 ```bash
-qmemory init                                              # 初始化 .qmemory/qmemory.db
+qmemory init                                              # 初始化 .qmemory/qMemory.db
 qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
   --key inv.pb --trigger "PB分位|估值位置" \
   --as-of 2026-12-30 --falsified-by "若 PB 分位与未来一年收益长期无关则证伪"
@@ -192,7 +192,7 @@ qmemory bench [--golden …] [--out docs/BENCHMARK.md]
 qmemory gate "<本轮问题>" ｜ qmemory brief            （DSH 插件用）
 ```
 
-全局参数 `--db <path>` 可放在子命令前或后；默认 `.qmemory/qmemory.db`（或环境变量 `QMEMORY_DB`）。
+全局参数 `--db <path>` 可放在子命令前或后；默认 `.qmemory/qMemory.db`（或环境变量 `QMEMORY_DB`；0.1 的旧库 `qmemory.db` 会自动迁移改名）。
 
 ---
 
@@ -265,15 +265,16 @@ qMemory/
 > 测试目录见 [`tests/README.md`](tests/README.md)。**
 
 **运行期目录（不入 git）**：`.qmemory/`（SQLite 真源）· `memory/`（`qmemory export` 导出）· `ui/index.html`（`qmemory ui` 生成）。
-删 `memory/` 或 `ui/` 不丢数据；删 `.qmemory/qmemory.db` 才是真删库。
+删 `memory/` 或 `ui/` 不丢数据；删 `.qmemory/qMemory.db` 才是真删库。
 
 ---
 
 ## 11. 路线图
 
-- **0.1（当前）**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 111 测试
-- **0.2**：星等/衰减的更多可视化（时间轴回放）、`qmemory diff` 快照对比、embedding provider 插件接口
-- **0.3**：投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布
+- **0.1**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 111 测试
+- **0.2（当前）**：独立会话开关 `<!-- qMemory:on -->`（不再依赖 qFrame）· 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移）
+- **0.3**：星等/衰减的更多可视化（时间轴回放）、`qmemory diff` 快照对比、embedding provider 插件接口
+- **0.4**：投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布
 
 ---
 
