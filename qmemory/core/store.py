@@ -169,6 +169,10 @@ class Store:
 
     def close(self) -> None:
         try:
+            self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            pass
+        try:
             self.conn.close()
         except sqlite3.Error:
             pass

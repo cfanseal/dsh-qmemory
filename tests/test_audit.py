@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import TODAY, StoreCase  # noqa: E402
 
-from qmemory import audit  # noqa: E402
+from qmemory.core import audit  # noqa: E402
 
 
 def rules_of(result):

@@ -33,7 +33,7 @@
 | 2.1 知识星图（节点亮度/星等、边 4 类、星座、涌现候选） | `graph.py`（亮度/边权/星座/star_map）· `emerge.py` · `ui.py` | ✅ 0.1 |
 | 2.2 量化评价（6 指标 + `qmemory bench` 一条命令） | `score.py` · `bench.py` · `bench/*.jsonl` | ✅ 0.1 |
 | 2.3 验证闭环（falsified_by / as_of / assert / verify / stat） | `revise.remember`（必填）· `verify.py` | ✅ 0.1 |
-| 2.4 可组合但不是 19 个包 | 一个包 `qmemory/`（模块化，非多包） | ✅ 0.1 |
+| 2.4 可组合但不是 19 个包 | 一个包 `qmemory/`（内含 `core/` 与 `plugin/`，非多包） | ✅ 0.1 |
 | 2.5 可观测（星图 + 台账） | `qmemory ui`（单文件 HTML）· `qmemory export`（memory/） | ✅ 0.1 |
 | 2.6 可审计（R01–R12 的方法开源版） | `audit.py`（9 条规则 → findings 台账） | ✅ 0.1 |
 
@@ -42,22 +42,30 @@
 ## 3. 架构
 
 ```
-qmemory/                    # 一个包，模块化（不拆 19 个子包）
-├── store.py    SQLite：nodes / edges / uses / asserts / candidates / findings / meta
-├── graph.py    星图：亮度 · 边权 · 星等 · 星座 · star_map
-├── recall.py   检索：词面(BM25 风格) + 边遍历 + 亮度 + 可选 embedding
-├── feedback.py 展示(shown) / 采用(use) / 判对错(judge) / 采用统计
-├── revise.py   remember（必填 as_of+falsified_by）/ revise / 冲突提醒
-├── verify.py   断言 / 到期 / 过期未复员
-├── emerge.py   涌现候选：tension / question / isolated
-├── score.py    6 指标 + 星图健康度 + 公式（METRICS）
-├── audit.py    审计台（9 规则）
-├── export.py   memory/ 导出 + 回灌
-├── ui.py       单文件静态星图（SVG + 原生 JS，无外部依赖）
-├── gate.py     插件每轮注入：回想 + 一条规则；brief
-├── bench.py    benchmark：recall@k / MRR
-├── cli.py      命令行
-└── config.py / util.py
+qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实现，plugin/ 放 DSH 插件
+├── __init__.py             版本 + 公开 API re-export
+├── __main__.py             python -m qmemory
+├── core/                   核心实现（16 个模块）
+│   ├── store.py    SQLite：nodes / edges / uses / asserts / candidates / findings / meta
+│   ├── graph.py    星图：亮度 · 边权 · 星等 · 星座 · star_map
+│   ├── recall.py   检索：词面(BM25 风格) + 边遍历 + 亮度 + 可选 embedding
+│   ├── feedback.py 展示(shown) / 采用(use) / 判对错(judge) / 采用统计
+│   ├── revise.py   remember（必填 as_of+falsified_by）/ revise / 冲突提醒
+│   ├── verify.py   断言 / 到期 / 过期未复员
+│   ├── emerge.py   涌现候选：tension / question / isolated
+│   ├── score.py    6 指标 + 星图健康度 + 公式（METRICS）
+│   ├── audit.py    审计台（9 规则）
+│   ├── export.py   memory/ 导出 + 回灌
+│   ├── ui.py       单文件静态星图（SVG + 原生 JS，无外部依赖）
+│   ├── gate.py     插件每轮注入：回想 + 一条规则；brief
+│   ├── bench.py    benchmark：recall@k / MRR
+│   ├── cli.py      命令行（ROOT 向上三级 = 项目根）
+│   └── config.py / util.py
+└── plugin/                 DSH 薄壳插件（随包分发）
+    ├── cordis.patch.yml
+    ├── package.json
+    ├── lib/index.js
+    └── install.py
 ```
 
 **数据流**：CLI / 插件 → `store`（唯一真源）→ `graph.refresh` 把亮度/星等/边权写回 → `recall` / `score` / `audit` / `export` / `ui` 只读消费。
@@ -84,7 +92,7 @@ qmemory/                    # 一个包，模块化（不拆 19 个子包）
 | 冲突只提醒不自动改 | `revise.find_conflicts`（词面 Jaccard ≥ 0.55） |
 | 五条回路（shown→use→revise→link→emerge） | `feedback` / `revise` / `store.edge_add` / `emerge` |
 | 注入三层上限、每轮一条规则 | `gate.turn`（≤900 字）/ `gate.brief`（≤500 字） |
-| 插件 `sessionEnabled` 读 AGENTS.md 开关 | `plugin/lib/index.js` 同款（复用 `<!-- qframe:on -->`） |
+| 插件 `sessionEnabled` 读 AGENTS.md 开关 | `qmemory/plugin/lib/index.js` 同款（复用 `<!-- qframe:on -->`） |
 | 审计抓过的三类坑 | `audit.py`：strength-flat（常量）/ missing-formula（两套口径）/ dangling-supersede（淘汰名还在） |
 
 **没有照搬的**：多级 stage 迁移（raw→settled→node 的 promote/demote/retire 状态机）、`srch_post` 倒排表、
@@ -113,7 +121,7 @@ qmemory/                    # 一个包，模块化（不拆 19 个子包）
 
 | 版本 | 内容 | 状态 |
 |---|---|---|
-| **0.1** | 七张表 · recall · verify（三件套）· stat 6 指标 · audit · emerge · export/import · 静态星图 · **benchmark** · **plugin 薄壳** · **109 个单测** · CI（`.github/workflows/ci.yml`） | ✅ 已落地 |
+| **0.1** | 七张表 · recall · verify（三件套）· stat 6 指标 · audit · emerge · export/import · 静态星图 · **benchmark** · **plugin 薄壳** · **111 个单测** · CI（`.github/workflows/ci.yml`） | ✅ 已落地 |
 | 0.2 | 星图时间轴回放（亮度快照对比）· `qmemory diff` · embedding provider 预留接口文档化 | 待做 |
 | 0.3 | 投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布 | 待做 |
 

@@ -18,8 +18,8 @@ import os
 import shutil
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))          # .../qMemory/plugin
-PROJECT = os.path.dirname(HERE)                            # .../qMemory（项目根，含 .qmemory）
+HERE = os.path.dirname(os.path.abspath(__file__))          # .../qMemory/qmemory/plugin
+PROJECT = os.path.dirname(os.path.dirname(HERE))           # .../qMemory（项目根，含 .qmemory）
 NAME = "dsh-plugin-qMemory"
 QID = "qmemory"
 PY = sys.executable

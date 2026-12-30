@@ -11,13 +11,13 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import ROOT  # noqa: E402
 
-from qmemory import cli  # noqa: E402
-from qmemory.store import Store  # noqa: E402
+from qmemory.core import cli  # noqa: E402
+from qmemory.core.store import Store  # noqa: E402
 
 
 class TestCLI(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         self.db = os.path.join(self.tmp.name, "proj", ".qmemory", "qmemory.db")
 
@@ -135,7 +135,7 @@ class TestCLI(unittest.TestCase):
 
 class TestConfig(unittest.TestCase):
     def test_resolve_default_db(self):
-        from qmemory import config
+        from qmemory.core import config
         with tempfile.TemporaryDirectory() as d:
             proj = Path(d) / "proj"
             (proj / ".qmemory").mkdir(parents=True)
@@ -143,7 +143,7 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(p, (proj / ".qmemory" / "qmemory.db").resolve())
 
     def test_env_db(self):
-        from qmemory import config
+        from qmemory.core import config
         old = os.environ.get("QMEMORY_DB")
         os.environ["QMEMORY_DB"] = str(Path(os.environ.get("TEMP", ".")) / "x_qm.db")
         try:

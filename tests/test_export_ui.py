@@ -8,8 +8,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import TODAY, StoreCase  # noqa: E402
 
-from qmemory import export, graph, ui  # noqa: E402
-from qmemory.store import Store  # noqa: E402
+from qmemory.core import export, graph, ui  # noqa: E402
+from qmemory.core.store import Store  # noqa: E402
 
 
 class TestExport(StoreCase):

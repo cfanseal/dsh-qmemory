@@ -10,7 +10,7 @@ for _p in (HERE, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from qmemory.store import Store  # noqa: E402
+from qmemory.core.store import Store  # noqa: E402
 
 TODAY = "2026-12-30"
 

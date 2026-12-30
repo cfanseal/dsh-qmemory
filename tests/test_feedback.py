@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import StoreCase  # noqa: E402
 
-from qmemory import feedback  # noqa: E402
+from qmemory.core import feedback  # noqa: E402
 
 
 class TestFeedback(StoreCase):
@@ -50,7 +50,7 @@ class TestFeedback(StoreCase):
         self.assertEqual(s["adoption_accuracy"], 0.0)
 
     def test_stats_empty_store(self):
-        from qmemory.store import Store
+        from qmemory.core.store import Store
         st = Store(":memory:")
         s = feedback.adoption_stats(st)
         self.assertIsNone(s["adoption_rate"])

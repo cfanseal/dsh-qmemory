@@ -1,41 +1,55 @@
 # 目录规划（STRUCTURE）
 
 > 本文件是「东西该放哪」的规则书；`tests/test_structure.py` 会在单测里守这些约定。
-> 原则：**一个公开包 + 六个支撑目录 + 三个运行期目录（不入库）**。
+> 原则：**代码全在包 `qmemory/` 里**（`core/` 放实现、`plugin/` 放 DSH 插件）+ 五个支撑目录 + 三个运行期目录（不入库）。
 
 ## 1. 顶层布局
 
 ```
 qMemory/
-├── qmemory/              # ① 源码：唯一的 Python 包（0 第三方依赖）
-├── tests/                # ② 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
-├── bench/                # ③ benchmark 数据：corpus / golden / golden_hard（+ README）
-├── docs/                 # ④ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
-├── examples/             # ⑤ 可运行例子：quickstart.py / load_seed.py
-├── templates/            # ⑥ 领域模板：investing/seed.jsonl（可选加载）
-├── plugin/               # ⑦ DSH 薄壳插件：cordis.patch.yml / package.json / lib/index.js / install.py
+├── qmemory/              # ① 唯一的 Python 包（0 第三方依赖）
+│   ├── __init__.py       #   版本 + 公开 API re-export（from qmemory.core import ...）
+│   ├── __main__.py       #   python -m qmemory
+│   ├── core/             #   ② 核心实现（16 个模块，按六层分区）
+│   └── plugin/           #   ③ DSH 薄壳插件（不单独放顶层）
+│       ├── cordis.patch.yml
+│       ├── package.json
+│       ├── lib/index.js
+│       └── install.py
+├── tests/                # ④ 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
+├── bench/                # ⑤ benchmark 数据：corpus / golden / golden_hard（+ README）
+├── docs/                 # ⑥ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
+├── examples/             # ⑦ 可运行例子：quickstart.py / load_seed.py
+├── templates/            # ⑧ 领域模板：investing/seed.jsonl
 ├── .github/workflows/    # CI：unittest + bench（Python 3.11 / 3.12）
 ├── README.md             # 入口文档（安装 / 用法 / benchmark / 对照）
 ├── AGENTS.md             # 给 agent 的一页：一行开关 + 四条纪律 + 命令表
 ├── LICENSE               # MIT（quickstudy / Thomas Yang）
-├── pyproject.toml        # 打包配置（entry point: qmemory = qmemory.cli:main）
+├── pyproject.toml        # 打包：packages = qmemory, qmemory.core（含 plugin 数据）；entry point = qmemory.core.cli:main
 ├── .gitignore            # 运行期数据（.qmemory/ · memory/ · *.db）不入库
 └── .gitattributes        # 行尾统一 LF
 ```
+
+**为什么这样切**
+
+- **包顶只有两个入口文件**（`__init__.py` / `__main__.py`）：`qmemory` 是个薄壳包，看到就知道从哪进。
+- **`core/`**：所有实现（16 个模块）。不再散在包根，避免「包根一半是代码一半是包」。
+- **`plugin/` 在包内**：DSH 插件（cordis 配置 + JS 薄壳 + 安装器）随 `qmemory` 包一起分发，
+  不再单独占顶层目录；`plugin/install.py` 的项目根 = `dirname(dirname(plugin 目录))`。
 
 ### 每个目录的边界
 
 | 目录 | 放什么 | 不放什么 |
 |---|---|---|
-| `qmemory/` | 运行时代码（纯标准库） | 不写死路径、不读网络、不读环境里的用户数据 |
-| `tests/` | `test_*.py`（每个模块一个文件）+ `_base.py` 基类 | 不放数据文件；一律 `:memory:` 或 `tempfile` |
-| `bench/` | 基准语料与题集（JSONL） | 不放实现代码（实现在 `qmemory/bench.py`） |
-| `docs/` | 设计、口径、对照、目录规划、benchmark 结果 | 不放会过期的运行数字（运行数字写在 BENCHMARK.md，由命令生成） |
+| `qmemory/core/` | 运行时代码（纯标准库） | 不写死路径、不读网络、不读用户数据 |
+| `qmemory/plugin/` | DSH 插件薄壳（JS / yml / Python 安装器） | 不放业务逻辑（全部经 `qmemory gate/brief` 调 Python） |
+| `tests/` | `test_*.py`（一个模块一个文件）+ `_base.py` 基类 | 不放数据文件；一律 `:memory:` 或 `tempfile` |
+| `bench/` | 基准语料与题集（JSONL） | 不放实现代码（实现在 `qmemory/core/bench.py`） |
+| `docs/` | 设计、口径、对照、目录规划、benchmark 结果 | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |
 | `examples/` | 可运行脚本（不参与打包） | 不放库代码 |
 | `templates/` | 领域种子（JSONL）+ 说明 | 不放「投资建议」类结论（只作格式示例） |
-| `plugin/` | DSH 插件薄壳（JS/yml/Python 安装器） | 不放业务逻辑（全部经 `qmemory gate/brief` 调 Python） |
 
-## 2. 源码层（`qmemory/`）—— 同目录、按职责分六层
+## 2. `qmemory/core/` —— 同目录、按职责分六层
 
 | 层 | 模块 | 依赖方向（只能往下） |
 |---|---|---|
@@ -44,7 +58,7 @@ qMemory/
 | 回路 | `recall.py` · `feedback.py` · `revise.py` · `verify.py` · `emerge.py` | 读写 store |
 | 量化 | `score.py` · `audit.py` · `bench.py` | 读 store + 回路 |
 | 观察 | `export.py` · `ui.py` · `gate.py` | 读 store / 量化：导出、星图 HTML、插件注入文本 |
-| 入口 | `cli.py` · `__main__.py` · `__init__.py` | 只做组装，不写业务规则 |
+| 入口 | `cli.py` | 只做组装，不写业务规则；`ROOT` 向上三级 = 项目根 |
 
 **命名约定**
 
@@ -58,10 +72,11 @@ qMemory/
 
 | 你要加的东西 | 放哪 |
 |---|---|
-| 新的记忆机制（如衰减/冲突/新回路） | `qmemory/<机制>.py` + `tests/test_<机制>.py` |
-| 新的量化指标 | `qmemory/score.py`（`METRICS` 加公式）+ 测试 |
-| 新的审计规则 | `qmemory/audit.py`（`RULES` 加一行）+ 测试 |
-| 新的 CLI 子命令 | `qmemory/cli.py`（`build_parser` + `cmd_*`）+ `tests/test_cli.py` |
+| 新的记忆机制（如衰减/冲突/新回路） | `qmemory/core/<机制>.py` + `tests/test_<机制>.py` |
+| 新的量化指标 | `qmemory/core/score.py`（`METRICS` 加公式）+ 测试 |
+| 新的审计规则 | `qmemory/core/audit.py`（`RULES` 加一行）+ 测试 |
+| 新的 CLI 子命令 | `qmemory/core/cli.py`（`build_parser` + `cmd_*`）+ `tests/test_cli.py` |
+| 新的 DSH 插件钩子 | `qmemory/plugin/lib/index.js` |
 | 新的 benchmark 题 | `bench/golden*.jsonl`（不动代码） |
 | 新的领域种子 | `templates/<领域>/seed.jsonl` |
 | 新的文档 | `docs/<主题>.md`，并在 README §10 建链接 |
@@ -83,6 +98,7 @@ qMemory/
 
 详见 [`tests/README.md`](../tests/README.md)。要点：
 
-- 14 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）
+- 14 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）+ `README.md`
 - 只跑标准库：`python -m unittest discover -s tests`；`pytest -q` 等价
-- `test_structure.py` 守的正是本文件的约定：顶层目录齐全、包内模块不缺、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 三件套在位
+- `test_structure.py` 守的正是本文件的约定：顶层目录、**包顶只有两个入口文件**、`core/` 16 模块、
+  `plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 三件套在位

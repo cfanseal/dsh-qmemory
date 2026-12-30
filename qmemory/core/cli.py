@@ -27,7 +27,7 @@ from . import (__version__, audit, bench, config, emerge, export, feedback, gate
 from .store import Store
 from .util import pct
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent   # qmemory/core/cli.py → 项目根
 
 
 # ── 辅助 ────────────────────────────────────────────────────

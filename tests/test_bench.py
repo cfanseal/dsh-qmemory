@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import ROOT  # noqa: E402
 
-from qmemory import bench  # noqa: E402
+from qmemory.core import bench  # noqa: E402
 
 CORPUS = os.path.join(ROOT, "bench", "corpus.jsonl")
 GOLDEN = os.path.join(ROOT, "bench", "golden.jsonl")

@@ -15,9 +15,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from qmemory import (audit, emerge, export, feedback, gate, graph, recall,  # noqa: E402
+from qmemory.core import (audit, emerge, export, feedback, gate, graph, recall,  # noqa: E402
                      revise, score, ui, verify)
-from qmemory.store import Store  # noqa: E402
+from qmemory.core.store import Store  # noqa: E402
 
 
 def main() -> int:

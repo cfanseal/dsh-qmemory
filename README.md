@@ -6,7 +6,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **109 passed**（`pytest` / `python -m unittest discover -s tests`） |
+| 单元测试 | **111 passed**（`pytest` / `python -m unittest discover -s tests`） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -198,15 +198,15 @@ qmemory gate "<本轮问题>" ｜ qmemory brief            （DSH 插件用）
 
 ## 8. DSH 插件（薄壳）
 
-`plugin/` 是一个 DSH 内核插件的薄壳（与 qFrame 同款机制，无第三方依赖）：
+`qmemory/plugin/` 是 DSH 内核插件的薄壳（随包分发，与 qFrame 同款机制，无第三方依赖）：
 
 - 会话开关：该会话 `AGENTS.md` 里有 `<!-- qframe:on -->` 才启用（**与 qFrame 共用同一开关**，项目只需这一行）
 - 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（自动消息，非用户提问）
 - 会话首轮 → `python -m qmemory brief`（幂等，落 `.qmemory/brief_sent.json`）
 
 ```bash
-python plugin/install.py --profile sdk         # 装到 profile（会改写 root / python 为本机路径）
-python plugin/install.py --disable / --enable / --uninstall
+python qmemory/plugin/install.py --profile sdk   # 装到 profile（会改写 root / python 为本机路径）
+python qmemory/plugin/install.py --disable / --enable / --uninstall
 ```
 
 本项目自己的 `AGENTS.md` 只有一行开关 + 四条纪律 + 命令表 —— **对 agent 的依赖只有一个开关**。
@@ -228,32 +228,37 @@ python plugin/install.py --disable / --enable / --uninstall
 
 ```
 qMemory/
-├── qmemory/            # Python 包（0 依赖）
-│   ├── store.py        # SQLite 七张表 + CRUD
-│   ├── graph.py        # 亮度 / 边权 / 星等 / 星座 / star_map
-│   ├── recall.py       # 词面 + 边遍历 + 亮度 + 可选 embedding
-│   ├── feedback.py     # shown / use / judge / 采用统计
-│   ├── revise.py       # remember（必填三件套）/ revise / 冲突提醒
-│   ├── verify.py       # 断言 / 到期 / 过期未复员
-│   ├── emerge.py       # 涌现候选 scan / accept / dismiss
-│   ├── score.py        # 6 指标 + 健康度 + 公式
-│   ├── audit.py        # 审计台（9 条规则）
-│   ├── export.py       # memory/ 导出 + 回灌
-│   ├── ui.py           # 单文件静态星图
-│   ├── gate.py         # 插件每轮注入 / brief
-│   ├── bench.py        # benchmark
-│   ├── cli.py          # qmemory 命令行
-│   ├── config.py / util.py
-├── plugin/             # DSH 薄壳插件（cordis.patch.yml + lib/index.js + install.py）
-├── bench/              # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/              # 109 个单元测试（13 个 test_*.py + _base.py + test_structure.py，见 tests/README.md）
-├── docs/               # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
-├── templates/investing/# 投研领域模板（可选）
-├── examples/           # quickstart.py / load_seed.py
-├── .github/workflows/  # CI：unittest + bench
-├── AGENTS.md           # 只有一行开关 + 纪律 + 命令表
-├── LICENSE             # MIT（quickstudy / Thomas Yang）
-└── pyproject.toml      # 打包配置（entry point: qmemory）
+├── qmemory/                    # Python 包（0 依赖）
+│   ├── __init__.py             # 版本 + 公开 API re-export
+│   ├── __main__.py             # python -m qmemory
+│   ├── core/                   # ① 核心实现（16 个模块，六层：存储→星图→回路→量化→观察→入口）
+│   │   ├── store.py            # SQLite 七张表 + CRUD
+│   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
+│   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding
+│   │   ├── feedback.py         # shown / use / judge / 采用统计
+│   │   ├── revise.py           # remember（必填三件套）/ revise / 冲突提醒
+│   │   ├── verify.py           # 断言 / 到期 / 过期未复员
+│   │   ├── emerge.py           # 涌现候选 scan / accept / dismiss
+│   │   ├── score.py            # 6 指标 + 健康度 + 公式
+│   │   ├── audit.py            # 审计台（9 条规则）
+│   │   ├── export.py           # memory/ 导出 + 回灌
+│   │   ├── ui.py               # 单文件静态星图
+│   │   ├── gate.py             # 插件每轮注入 / brief
+│   │   ├── bench.py            # benchmark
+│   │   ├── cli.py              # qmemory 命令行
+│   │   └── config.py / util.py
+│   └── plugin/                 # ② DSH 薄壳插件（随包分发，不单独占顶层）
+│       ├── cordis.patch.yml
+│       ├── package.json
+│       ├── lib/index.js
+│       └── install.py
+├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
+├── tests/                      # 111 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
+├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
+├── templates/investing/        # 投研领域模板（可选）
+├── examples/                   # quickstart.py / load_seed.py
+├── .github/workflows/          # CI：unittest + bench
+├── AGENTS.md · LICENSE · pyproject.toml · .gitignore · .gitattributes
 ```
 
 > **目录规划（每个目录放什么、新文件该放哪、运行期目录约定）见 [`docs/STRUCTURE.md`](docs/STRUCTURE.md)；
@@ -266,7 +271,7 @@ qMemory/
 
 ## 11. 路线图
 
-- **0.1（当前）**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 109 测试
+- **0.1（当前）**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 111 测试
 - **0.2**：星等/衰减的更多可视化（时间轴回放）、`qmemory diff` 快照对比、embedding provider 插件接口
 - **0.3**：投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布
 
@@ -275,8 +280,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 109 passed
-python -m unittest discover -s tests      # 同样 109 个（标准库，无第三方依赖）
+python -m pytest -q                       # 111 passed
+python -m unittest discover -s tests      # 同样 111 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

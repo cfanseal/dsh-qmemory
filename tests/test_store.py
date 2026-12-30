@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import StoreCase  # noqa: E402
 
-from qmemory.store import Store  # noqa: E402
+from qmemory.core.store import Store  # noqa: E402
 
 
 class TestNodes(StoreCase):

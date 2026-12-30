@@ -21,10 +21,13 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
-qmemory = "qmemory.cli:main"
+qmemory = "qmemory.core.cli:main"
 
 [tool.setuptools]
-packages = ["qmemory"]
+packages = ["qmemory", "qmemory.core"]
+
+[tool.setuptools.package-data]
+qmemory = ["plugin/*", "plugin/lib/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

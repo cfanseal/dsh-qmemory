@@ -1,6 +1,6 @@
 # dsh-qMemory 量化口径（METRICS）
 
-> 原则：**一个数字只有一处算得出来**；每个指标在代码里带 `formula` 字段（`qmemory/score.py → METRICS`），
+> 原则：**一个数字只有一处算得出来**；每个指标在代码里带 `formula` 字段（`qmemory/core/score.py → METRICS`），
 > `qmemory stat` 打印时把公式一起打出来。`qmemory audit` 的 `missing-formula` 规则守着「指标不许没有口径」。
 
 ---
