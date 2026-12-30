@@ -25,3 +25,7 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# RoboWork 会话运行期目录（不入库）
+.chart-tools/
+.robowork-deliveries/
