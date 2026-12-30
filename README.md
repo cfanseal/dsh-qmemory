@@ -6,7 +6,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **111 passed**（`pytest` / `python -m unittest discover -s tests`） |
+| 单元测试 | **112 passed**（`pytest` / `python -m unittest discover -s tests`） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -253,7 +253,7 @@ qMemory/
 │       ├── lib/index.js
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 111 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
+├── tests/                      # 112 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -281,8 +281,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 111 passed
-python -m unittest discover -s tests      # 同样 111 个（标准库，无第三方依赖）
+python -m pytest -q                       # 112 passed
+python -m unittest discover -s tests      # 同样 112 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

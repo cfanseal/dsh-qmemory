@@ -25,11 +25,11 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_export_ui.py` | `export.py` / `ui.py` | 5 | 导出 md+INDEX+star_map、parse 往返、import 回灌（不回灌 hits）、静态星图内嵌数据 |
 | `test_bench.py` | `bench.py` | 5 | 读 JSONL、36 题 recall 阈值、hard 集阈值、表格、写 markdown |
 | `test_gate.py` | `gate.py` | 5 | turn 回想+规则、无命中、空 query、规则确定性、brief ≤500 字 |
-| `test_cli.py` | `cli.py` + `config.py` | 9 | 必填报错、逃生阀、全链路（add→search→link→use→stat→assert→verify→revise→audit→emerge→export→ui→gate→brief）、`--db` 前后置、错误码 |
+| `test_cli.py` | `cli.py` + `config.py` | 10 | 必填报错、逃生阀、全链路（add→search→link→use→stat→assert→verify→revise→audit→emerge→export→ui→gate→brief）、`--db` 前后置、错误码、旧库名迁移 |
 | `test_structure.py` | 包布局 / 本目录约定 | 10 | 顶层目录、包顶只有入口文件、`core/` 16 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位 |
 | `_base.py` | — | — | `StoreCase`：内存库 + `add()` 默认 `as_of`/`falsified_by`；把项目根加入 `sys.path` |
 
-**合计：111 条**（`python -m pytest -q` 实测）。
+**合计：112 条**（`python -m pytest -q` 实测）。
 
 > 测试的 import 路径：`from qmemory.core import recall`、`from qmemory.core.store import Store`
 > （`qmemory` 包顶只 re-export，实现在 `qmemory/core/`；插件在 `qmemory/plugin/`）。

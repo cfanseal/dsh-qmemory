@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-qMemory — 会自我校验、可量化的记忆星图</title>
+<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、6 个量化指标、验证闭环。">
+<meta property="og:title" content="dsh-qMemory — 会自我校验、可量化的记忆星图">
+<meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://github.com/cfanseal/dsh-qmemory">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b18'/%3E%3Cpath d='M8 21L15 9l9 7' fill='none' stroke='%238b7cff' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='21' r='2.6' fill='%238b7cff'/%3E%3Ccircle cx='15' cy='9' r='3' fill='%233fd0c9'/%3E%3Ccircle cx='24' cy='16' r='2.6' fill='%23f2c66d'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#05080f;
+  --ink:#e9edfb;
+  --ink2:#aab5d7;
+  --ink3:#7a86ab;
+  --line:rgba(140,160,255,.14);
+  --line2:rgba(140,160,255,.28);
+  --panel:rgba(17,24,48,.66);
+  --accent:#8b7cff;
+  --accent2:#3fd0c9;
+  --gold:#f2c66d;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+::selection{background:rgba(139,124,255,.35)}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:-2;display:block}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(139,124,255,.22), transparent 62%),
+    radial-gradient(820px 500px at 92% 4%, rgba(63,208,201,.13), transparent 60%),
+    radial-gradient(700px 420px at 50% 100%, rgba(242,198,109,.05), transparent 60%),
+    linear-gradient(180deg,#070a14 0%,#0a0f1f 45%,#070b15 100%);}
+
+/* ---------- nav ---------- */
+.nav{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:22px;
+  padding:13px 28px;border-bottom:1px solid var(--line);
+  background:rgba(5,8,15,.62);backdrop-filter:saturate(150%) blur(14px);-webkit-backdrop-filter:saturate(150%) blur(14px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px}
+.brand .logo{display:grid;place-items:center;width:26px;height:26px}
+.ver{font:11.5px var(--mono);color:var(--ink3);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.navlinks{display:flex;gap:22px;margin-left:auto;font-size:14px;color:var(--ink2)}
+.navlinks a{transition:color .2s}
+.navlinks a:hover{color:var(--ink)}
+.gh{font-size:14px;border:1px solid var(--line2);padding:6px 14px;border-radius:999px;transition:.2s;white-space:nowrap}
+.gh:hover{border-color:var(--accent);background:rgba(139,124,255,.14)}
+
+/* ---------- hero ---------- */
+.hero{max-width:1080px;margin:0 auto;padding:88px 24px 56px;text-align:center;position:relative}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chip{font:12px/1.2 var(--mono);letter-spacing:.2px;color:var(--ink2);
+  border:1px solid var(--line);background:rgba(255,255,255,.02);padding:7px 12px;border-radius:999px}
+h1{font-size:clamp(38px,6vw,68px);line-height:1.13;margin:28px 0 20px;letter-spacing:-.8px;font-weight:750}
+.grad{background:linear-gradient(100deg,#8b7cff 0%,#3fd0c9 52%,#f2c66d 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{max-width:740px;margin:0 auto;font-size:clamp(16px,2vw,19px);color:var(--ink2)}
+.cmd{display:inline-flex;align-items:center;gap:12px;max-width:100%;margin:30px 0 0;padding:11px 12px 11px 18px;
+  border:1px solid var(--line);border-radius:12px;background:rgba(9,13,26,.82);
+  font-family:var(--mono);font-size:14px;color:#cfd7f5;overflow-x:auto}
+.cmd .prompt{color:var(--accent2);user-select:none}
+.copy{border:1px solid var(--line2);background:transparent;color:var(--ink2);font:12px var(--sans);
+  border-radius:8px;padding:5px 11px;cursor:pointer;transition:.2s;white-space:nowrap}
+.copy:hover{color:var(--ink);border-color:var(--accent)}
+.cta{display:flex;gap:12px;justify-content:center;margin-top:26px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:11px 22px;border-radius:999px;
+  font-size:15px;font-weight:600;border:1px solid transparent;transition:.2s}
+.btn.primary{background:linear-gradient(100deg,#7b6cff,#5a8dff);color:#fff;
+  box-shadow:0 10px 34px rgba(110,96,255,.35)}
+.btn.primary:hover{transform:translateY(-1px);box-shadow:0 14px 40px rgba(110,96,255,.45)}
+.btn.ghost{border-color:var(--line2);color:var(--ink2)}
+.btn.ghost:hover{color:var(--ink);border-color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;max-width:920px;margin:58px auto 0;
+  border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--line)}
+.kpis>div{background:rgba(9,14,30,.84);padding:20px 12px}
+.kpis dt{font-size:12.5px;color:var(--ink3);letter-spacing:.5px;margin:0}
+.kpis dd{margin:6px 0 0;font-size:30px;font-weight:700;font-family:var(--mono);letter-spacing:-.6px}
+.kpis small{font-size:13px;color:var(--ink3);font-weight:400;font-family:var(--sans)}
+
+/* ---------- sections ---------- */
+section{max-width:1120px;margin:0 auto;padding:84px 24px}
+.kicker{font:12px var(--mono);letter-spacing:2.4px;color:var(--accent2)}
+h2{font-size:clamp(26px,3.4vw,40px);margin:12px 0 12px;letter-spacing:-.4px;line-height:1.22}
+.sub{color:var(--ink2);max-width:760px;margin:0 0 36px;font-size:15.5px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;transition:border-color .2s,transform .2s}
+.card:hover{border-color:var(--line2);transform:translateY(-2px)}
+.icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  background:rgba(139,124,255,.14);border:1px solid rgba(139,124,255,.32);font-size:19px}
+.card h3{margin:16px 0 8px;font-size:17px}
+.card p{margin:0;color:var(--ink2);font-size:14.5px}
+
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.node{position:relative;border:1px solid var(--line);border-radius:var(--radius);
+  padding:18px 20px 20px;background:rgba(12,18,36,.72)}
+.node .n{font:12px var(--mono);color:var(--accent2);letter-spacing:1px}
+.node h3{margin:6px 0 4px;font-size:16.5px}
+.node code{font:0.92em var(--mono);color:#cfd7f5}
+.node p{margin:0;color:var(--ink2);font-size:13.8px}
+.node .tag{position:absolute;right:14px;top:14px;font:11px var(--mono);color:var(--ink3);
+  border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+
+.callout{margin-top:22px;padding:16px 20px;border-radius:12px;font-size:14px;
+  border:1px solid rgba(63,208,201,.3);background:rgba(63,208,201,.07);color:#cdeae6}
+.callout b{color:#eafff9}
+.callout.gold{border-color:rgba(242,198,109,.3);background:rgba(242,198,109,.07);color:#f4e3bd}
+.callout.gold b{color:#fff3d6}
+
+/* code */
+pre.code{margin:0;background:#080c1a;border:1px solid var(--line);border-radius:12px;
+  padding:18px 20px;font:13.5px/1.85 var(--mono);color:#c9d3f4;overflow-x:auto}
+pre.code .c{color:var(--ink3)}
+pre.code .k{color:#8b7cff}
+pre.code .g{color:#3fd0c9}
+pre.code .o{color:#f2c66d}
+
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+.panel{border:1px solid var(--line);border-radius:var(--radius);padding:22px;background:rgba(12,18,36,.68)}
+.panel h3{margin:0 0 4px;font-size:16px}
+.panel .note{color:var(--ink3);font-size:13px;margin:0 0 14px}
+
+/* weight bars */
+.wbars{display:grid;gap:11px;margin:16px 0 0}
+.wbar{display:grid;grid-template-columns:132px 1fr 38px;align-items:center;gap:12px;font-size:13.5px;color:var(--ink2)}
+.wbar .track{height:9px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.wbar .fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#8b7cff,#3fd0c9)}
+.wbar em{font-style:normal;font:12.5px var(--mono);color:var(--ink3);text-align:right}
+
+/* tables */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+th{text-align:left;font-size:12px;letter-spacing:.6px;color:var(--ink3);font-weight:600;
+  padding:12px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02);white-space:nowrap}
+td{padding:12px 18px;border-bottom:1px solid rgba(140,160,255,.07);color:var(--ink2);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td strong{color:var(--ink)}
+td code{font:0.92em var(--mono);color:#cfd7f5}
+
+/* bench */
+.bench{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bench .num{display:flex;gap:26px;flex-wrap:wrap;margin-top:14px}
+.bench .num div{min-width:88px}
+.bench .num b{display:block;font:600 28px var(--mono);letter-spacing:-.5px}
+.bench .num span{font-size:12.5px;color:var(--ink3)}
+
+/* steps */
+.steps{display:grid;gap:16px}
+.step{border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;background:rgba(12,18,36,.66)}
+.step .sh{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.step .sh b{font:12px var(--mono);color:var(--accent2);letter-spacing:1.6px}
+.step .sh span{color:var(--ink2);font-size:14px}
+
+/* faq */
+.faq{display:grid;gap:10px}
+details{border:1px solid var(--line);border-radius:12px;padding:0 18px;background:rgba(12,18,36,.6)}
+summary{cursor:pointer;padding:16px 0;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--ink3);font-family:var(--mono)}
+details[open] summary::after{content:"–"}
+details p{margin:0 0 16px;color:var(--ink2);font-size:14.5px}
+details code{font:0.92em var(--mono);color:#cfd7f5}
+
+/* footer */
+footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3);font-size:13px}
+.foot{max-width:1120px;margin:0 auto;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.foot a{color:var(--ink2)}
+.foot a:hover{color:var(--ink)}
+
+/* reveal */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:900px){
+  .navlinks{display:none}
+  .two{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr 1fr}
+  .bench{grid-template-columns:1fr}
+  section{padding:58px 20px}
+  .hero{padding:58px 20px 40px}
+  .nav{padding:12px 18px}
+}
+@media (max-width:560px){
+  .kpis{grid-template-columns:1fr 1fr}
+  .flow{grid-template-columns:1fr}
+  .gh{padding:5px 11px;font-size:13px}
+}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  .card:hover{transform:none}
+}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="nav">
+  <a class="brand" href="#top" aria-label="dsh-qMemory 首页">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#8b7cff"/><stop offset="1" stop-color="#3fd0c9"/>
+        </linearGradient></defs>
+        <path d="M8 21L15 9l9 7" stroke="url(#lg)" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="8" cy="21" r="2.6" fill="#8b7cff"/>
+        <circle cx="15" cy="9" r="3" fill="#3fd0c9"/>
+        <circle cx="24" cy="16" r="2.6" fill="#f2c66d"/>
+      </svg>
+    </span>
+    <span>qMemory</span>
+    <span class="ver">v0.2.0</span>
+  </a>
+  <nav class="navlinks" aria-label="页内导航">
+    <a href="#why">为什么</a>
+    <a href="#loops">回路</a>
+    <a href="#starmap">星图</a>
+    <a href="#metrics">指标</a>
+    <a href="#bench">基准</a>
+    <a href="#start">快速开始</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <a class="gh" href="https://github.com/cfanseal/dsh-qmemory" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="chips">
+      <span class="chip">Python ≥ 3.11</span>
+      <span class="chip">SQLite 单一真源</span>
+      <span class="chip">0 第三方依赖</span>
+      <span class="chip">MIT</span>
+    </div>
+    <h1 id="hero-title">会自我校验、<br>可量化的<span class="grad">记忆星图</span></h1>
+    <p class="lede">dsh-qMemory 是面向「项目内记忆管理」的本地优先记忆层。让每条知识带上时效与证伪条件，让检索、采用、修订、验证形成闭环，并把每个数字算得出来、点得开。</p>
+
+    <div class="cmd" role="group" aria-label="安装命令">
+      <span class="prompt">$</span>
+      <code>python -m pip install -e . &amp;&amp; qmemory init</code>
+      <button class="copy" type="button" data-copy="python -m pip install -e . &amp;&amp; qmemory init">复制</button>
+    </div>
+
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/cfanseal/dsh-qmemory" target="_blank" rel="noopener">在 GitHub 查看 ↗</a>
+      <a class="btn ghost" href="#loops">先看它怎么运转 →</a>
+    </div>
+
+    <dl class="kpis">
+      <div><dt>单元测试</dt><dd>112<small> passed</small></dd></div>
+      <div><dt>recall@1</dt><dd>100<small>%</small></dd></div>
+      <div><dt>第三方依赖</dt><dd>0</dd></div>
+      <div><dt>SQLite 表</dt><dd>7<small> 张</small></dd></div>
+    </dl>
+  </section>
+
+  <section id="why" class="reveal" aria-labelledby="why-title">
+    <div class="kicker">WHY</div>
+    <h2 id="why-title">为什么还要再做一个「记忆」？</h2>
+    <p class="sub">多数 agent 记忆项目在拼管道：多 Provider、抽象层、同步、生态。dsh-qMemory 不拼这些——只做三件很多项目没有<strong>成套做对</strong>的事。</p>
+    <div class="cards">
+      <article class="card">
+        <div class="icon" aria-hidden="true">✦</div>
+        <h3>知识星图，可推演</h3>
+        <p>节点有亮度与星等，边分四类（语义 / 张力 / 待解 / 共现），一组连通节点就是「星座」。<code>explain_brightness()</code> 能把每个数字逐项拆开核对。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">◔</div>
+        <h3>一切可量化</h3>
+        <p>6 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">✓</div>
+        <h3>验证闭环：说得对不对</h3>
+        <p>写知识必填 <code>as_of</code>（时效）+ <code>falsified_by</code>（什么证据会证伪它）。到期断言要判真伪，判 <code>false</code> → 节点 <code>verdict=falsified</code>。</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="loops" class="reveal" aria-labelledby="loops-title">
+    <div class="kicker">LOOPS</div>
+    <h2 id="loops-title">四个核心回路，一条纪律贯穿</h2>
+    <p class="sub"><strong>展示 ≠ 采用</strong>：<code>search</code> 只加 <code>shown</code>，<code>use</code> 才加 <code>hits</code>——用一次，亮度才涨一格。</p>
+
+    <div class="flow">
+      <div class="node">
+        <span class="tag">① 写入</span>
+        <div class="n">add</div>
+        <h3>写知识，先立字据</h3>
+        <p>必填 <code>as_of</code> + <code>falsified_by</code>；冲突只提醒、不自动改。</p>
+      </div>
+      <div class="node">
+        <span class="tag">② 检索</span>
+        <div class="n">search</div>
+        <h3>词面 + 边遍历 + 亮度</h3>
+        <p>命中只记 <code>shown</code>（展示），可选 embedding 只做补充召回。</p>
+      </div>
+      <div class="node">
+        <span class="tag">③ 采用</span>
+        <div class="n">use</div>
+        <h3>真用过才算数</h3>
+        <p><code>accepted</code> → <code>hits+1</code>（亮度 ↑）；<code>rejected</code> 也留账。</p>
+      </div>
+      <div class="node">
+        <span class="tag">④ 修订</span>
+        <div class="n">revise</div>
+        <h3>错了别删，出个新版</h3>
+        <p>新节点 <code>supersedes</code> 旧节点；旧版 <code>stage=superseded</code>，亮度 ×0.3。</p>
+      </div>
+      <div class="node">
+        <span class="tag">⑤ 验证</span>
+        <div class="n">verify</div>
+        <h3>到期断言要判</h3>
+        <p><code>assert judge &lt;id&gt; true|false</code>；判 <code>false</code> → <code>verdict=falsified</code>。</p>
+      </div>
+      <div class="node">
+        <span class="tag">⑥ 涌现</span>
+        <div class="n">emerge</div>
+        <h3>机器给候选，人点头才成星</h3>
+        <p>张力边 / 无连接的 question / 亮而孤立 → 只落 <code>candidates</code>；<code>accept</code> 才算数。</p>
+      </div>
+    </div>
+
+    <div class="callout"><b>四条纪律</b>　写知识必填 <code>as_of</code> + <code>falsified_by</code> · 展示 ≠ 采用 · 判断错了别删（<code>revise</code>） · 到期断言要判（<code>verify</code>）</div>
+  </section>
+
+  <section id="starmap" class="reveal" aria-labelledby="starmap-title">
+    <div class="kicker">STAR MAP</div>
+    <h2 id="starmap-title">星图：每个亮度、每条边权，都能点开看公式</h2>
+    <p class="sub">用进废退：<code>hits</code> 每周 ×0.95（闲置越久越暗）；新鲜度半衰期 30 天；亮度 → 1..5 星（<code>stars = 1 + floor(brightness×5)</code>）。</p>
+
+    <div class="two">
+      <div class="panel">
+        <h3>节点亮度 brightness</h3>
+        <p class="note">四项加权 × stage 因子 —— <code>graph.explain_brightness()</code> 逐项可拆</p>
+<pre class="code">brightness = <span class="k">0.4</span> · log1p(hits · 0.95^idle_weeks) / log1p(max_hits)
+           + <span class="k">0.3</span> · 0.5^(days_since_as_of / 30)
+           + <span class="k">0.2</span> · confidence(verdict)   <span class="c"># supported 1.0 / pending 0.5 / falsified 0.1</span>
+           + <span class="k">0.1</span> · degree / max_degree
+           × stage_factor              <span class="c"># active 1.0 / settled 0.9 / superseded 0.3 / retired 0.2</span></pre>
+        <div class="wbars" aria-hidden="true">
+          <div class="wbar"><span>命中（用进废退）</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span><em>0.4</em></div>
+          <div class="wbar"><span>新鲜度（半衰期 30 天）</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><em>0.3</em></div>
+          <div class="wbar"><span>置信度（verdict）</span><span class="track"><span class="fill" style="display:block;width:50%"></span></span><em>0.2</em></div>
+          <div class="wbar"><span>连接度（degree）</span><span class="track"><span class="fill" style="display:block;width:25%"></span></span><em>0.1</em></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>边权 weight</h3>
+        <p class="note">四类边：语义 / 张力 / 待解 / 共现（机器边权重 0.2）</p>
+<pre class="code">weight = rel_weight(rel)
+       × min(strength / 5, 1)
+       × cross_validate_count</pre>
+        <div class="wbars" aria-label="四类边">
+          <div class="wbar"><span>semantic 语义</span><span class="track"><span class="fill" style="display:block;width:100%"></span></span><em>supports…</em></div>
+          <div class="wbar"><span>tension 张力</span><span class="track"><span class="fill" style="display:block;width:80%"></span></span><em>contradicts</em></div>
+          <div class="wbar"><span>pending 待解</span><span class="track"><span class="fill" style="display:block;width:60%"></span></span><em>asks</em></div>
+          <div class="wbar"><span>cooccur 共现</span><span class="track"><span class="fill" style="display:block;width:20%"></span></span><em>0.2</em></div>
+        </div>
+        <p class="note" style="margin-top:14px">星座 = 连通分量（≥3 个 active/settled 节点；共现边不参与连通）。</p>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3>检索打分</h3>
+      <p class="note">词面权重：<code>trigger 1.8 &gt; title 1.5 &gt; claim 1.0 &gt; body 0.6</code>；边遍历 1 跳（× 边权 × 0.5）</p>
+<pre class="code">无 embedding：0.60 · norm(text) + 0.25 · norm(edge) + 0.15 · brightness
+有 embedding：0.50 · norm(text) + 0.20 · norm(edge) + 0.15 · brightness + 0.15 · cosine</pre>
+    </div>
+  </section>
+
+  <section id="metrics" class="reveal" aria-labelledby="metrics-title">
+    <div class="kicker">METRICS</div>
+    <h2 id="metrics-title">6 个指标 + 星图健康度</h2>
+    <p class="sub">每个指标都带着口径公式（代码里 <code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表，<code>qmemory bench</code> 复跑召回。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>指标</th><th>口径</th></tr></thead>
+        <tbody>
+          <tr><td><strong>召回@k</strong></td><td>expect key 出现在 top-k 的题数 / golden 总题数（<code>qmemory bench</code> 计算）</td></tr>
+          <tr><td><strong>采用率</strong></td><td>hits&gt;0 的 judgment 节点数 / 全部 judgment 节点数</td></tr>
+          <tr><td><strong>采用准确率</strong></td><td>accepted 采用次数 / (accepted + rejected 采用次数)</td></tr>
+          <tr><td><strong>过期未复员率</strong></td><td>as_of 早于 TTL 且 verdict=pending 的活跃节点数 / 带 as_of 的活跃节点数</td></tr>
+          <tr><td><strong>边密度</strong></td><td>edges / nodes（同时给有效边占比 = weight&gt;0 的边 / 全部边）</td></tr>
+          <tr><td><strong>涌现候选转化率</strong></td><td>accepted 候选 / (accepted + dismissed 候选)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout gold"><b>星图健康度</b> ＝ 0.4×有效边占比 + 0.3×亮节点占比（brightness≥0.5）+ 0.3×(1 − 过期未复员率)</div>
+  </section>
+
+  <section id="bench" class="reveal" aria-labelledby="bench-title">
+    <div class="kicker">BENCHMARK</div>
+    <h2 id="bench-title">可复跑的 benchmark</h2>
+    <p class="sub">自带小型回归基准：脚本 + 数据集都在仓库里，<code>qmemory bench</code> 一条命令复跑。它是<strong>回归基准，不是第三方评测</strong>。</p>
+    <div class="bench">
+      <div class="panel">
+        <h3>标准回归 · 36 题</h3>
+        <p class="note">36 条语料，问答直接命中</p>
+        <div class="num">
+          <div><b>100%</b><span>recall@1</span></div>
+          <div><b>100%</b><span>recall@3</span></div>
+          <div><b>1.000</b><span>MRR</span></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>hard · 10 题</h3>
+        <p class="note">换一种说法再问</p>
+        <div class="num">
+          <div><b>90%</b><span>recall@1</span></div>
+          <div><b>100%</b><span>recall@3</span></div>
+          <div><b>0.950</b><span>MRR</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:14px;color:var(--ink3);font-size:13px">细则见 <code>docs/BENCHMARK.md</code> / <code>docs/BENCHMARK_hard.md</code> 与 <code>bench/README.md</code>。</p>
+  </section>
+
+  <section id="scope" class="reveal" aria-labelledby="scope-title">
+    <div class="kicker">SCOPE</div>
+    <h2 id="scope-title">三条边界：做什么，不做什么</h2>
+    <p class="sub">范围、记忆范围、用途都收得很窄——窄，才能把每件事做深。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>做</th><th>不做</th></tr></thead>
+        <tbody>
+          <tr><td><strong>范围</strong></td><td>本地优先（SQLite + 文件快照）、DSH 薄壳插件</td><td>云托管、多 Provider 抽象</td></tr>
+          <tr><td><strong>记忆范围</strong></td><td>按 workspace / 项目一份 DB</td><td>global 跨项目记忆、多机同步</td></tr>
+          <tr><td><strong>用途</strong></td><td>项目内记忆：投研 / 学习 / 创意</td><td>通用 agent 记忆大杂烩</td></tr>
+          <tr><td><strong>依赖</strong></td><td>Python 标准库（0 第三方依赖）</td><td>为「多 Provider SDK」引入依赖</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="start" class="reveal" aria-labelledby="start-title">
+    <div class="kicker">QUICKSTART</div>
+    <h2 id="start-title">三步开始：0 依赖，一条命令</h2>
+    <p class="sub">Python ≥ 3.11 即可，不需要安装任何第三方包。</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="sh"><b>STEP 01</b><span>拿代码 · 装命令</span></div>
+<pre class="code"><span class="c"># 不安装也能跑：python -m qmemory --help</span>
+git clone https://github.com/cfanseal/dsh-qmemory.git
+cd dsh-qmemory
+python -m pip install -e .</pre>
+      </div>
+      <div class="step">
+        <div class="sh"><b>STEP 02</b><span>初始化 · 写下第一条知识</span></div>
+<pre class="code">qmemory init
+qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
+  --key inv.pb --trigger "PB分位|估值位置" \
+  --as-of 2026-12-30 \
+  --falsified-by "若 PB 分位与未来一年收益长期无关则证伪"</pre>
+      </div>
+      <div class="step">
+        <div class="sh"><b>STEP 03</b><span>检索 · 采用 · 看星图</span></div>
+<pre class="code">qmemory search "估值位置怎么看"         <span class="c"># 只记 shown</span>
+qmemory use inv.pb --outcome accepted  <span class="c"># 采用 → hits+1</span>
+qmemory stat                            <span class="c"># 6 指标 + 健康度</span>
+qmemory export --dir memory             <span class="c"># 可观察的导出视图</span>
+qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图</span></pre>
+      </div>
+    </div>
+
+    <div class="callout">完整演示：<code>python examples/quickstart.py</code>　·　投研模板：<code>python examples/load_seed.py templates/investing/seed.jsonl</code></div>
+  </section>
+
+  <section id="cli" class="reveal" aria-labelledby="cli-title">
+    <div class="kicker">CLI</div>
+    <h2 id="cli-title">CLI 速查</h2>
+    <p class="sub">全局参数 <code>--db &lt;path&gt;</code> 可放在子命令前后；默认 <code>.qmemory/qMemory.db</code>（或环境变量 <code>QMEMORY_DB</code>）。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>命令</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>qmemory init</code></td><td>初始化项目记忆库</td></tr>
+          <tr><td><code>qmemory add "claim" --trigger … --as-of … --falsified-by …</code></td><td>写入一条判断（必填时效 + 证伪条件）</td></tr>
+          <tr><td><code>qmemory get &lt;key&gt; [--json]</code></td><td>取节点详情</td></tr>
+          <tr><td><code>qmemory search "&lt;query&gt;" [-k 6] [--all] [--json]</code></td><td>检索（只加 shown，不涨 hits）</td></tr>
+          <tr><td><code>qmemory use &lt;key&gt; --outcome accepted|rejected</code></td><td>采用 / 拒绝，采用才 hits+1</td></tr>
+          <tr><td><code>qmemory judge &lt;use_id&gt; right|wrong</code></td><td>回填这次采用的对错</td></tr>
+          <tr><td><code>qmemory link A B --rel supports [--strength 3] [--evidence "…"]</code></td><td>连一条边</td></tr>
+          <tr><td><code>qmemory edges [--key K]</code></td><td>看边</td></tr>
+          <tr><td><code>qmemory revise &lt;key&gt; --new-claim "…"</code></td><td>出新版本（旧版 superseded，亮度 ×0.3）</td></tr>
+          <tr><td><code>qmemory assert add "…" --due YYYY-MM-DD [--key K]</code></td><td>挂一条到期断言</td></tr>
+          <tr><td><code>qmemory verify [--ttl-days 90]</code></td><td>看到期断言 / 过期未复员</td></tr>
+          <tr><td><code>qmemory refresh</code></td><td>重算亮度 / 边权 / 星等</td></tr>
+          <tr><td><code>qmemory emerge [scan]</code> · <code>accept &lt;id&gt;</code> · <code>dismiss &lt;id&gt;</code></td><td>涌现候选：扫描 / 接受 / 丢弃</td></tr>
+          <tr><td><code>qmemory stat [--json]</code></td><td>量化总览（每指标带口径）</td></tr>
+          <tr><td><code>qmemory audit [run|list|waive &lt;fid&gt;]</code></td><td>审计台（9 条规则）</td></tr>
+          <tr><td><code>qmemory export --dir memory</code> · <code>import --dir memory</code></td><td>导出 / 回灌可观察视图</td></tr>
+          <tr><td><code>qmemory ui -o ui/index.html</code></td><td>单文件静态星图</td></tr>
+          <tr><td><code>qmemory bench</code></td><td>复跑 benchmark</td></tr>
+          <tr><td><code>qmemory gate "&lt;本轮问题&gt;"</code> · <code>qmemory brief</code></td><td>DSH 插件用：每轮注入 / 首轮简报</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="faq" class="reveal" aria-labelledby="faq-title">
+    <div class="kicker">FAQ</div>
+    <h2 id="faq-title">常见问题</h2>
+    <div class="faq">
+      <details>
+        <summary>和 DSH / 编辑器插件是什么关系？</summary>
+        <p><code>qmemory/plugin/</code> 是一个 DSH 内核插件薄壳：每轮 <code>user/message</code> → <code>qmemory gate</code> → 注入「回想 + 一条规则」，会话首轮 → <code>qmemory brief</code>。会话开关就是 <code>AGENTS.md</code> 里的一行 <code>&lt;!-- qMemory:on --&gt;</code>（独立开关，也可用 <code>QMEMORY_MARK</code> 环境变量覆盖）。没装插件时，CLI 照常可用。</p>
+      </details>
+      <details>
+        <summary>数据存在哪里？会被提交到 git 吗？</summary>
+        <p>只在本项目的 <code>.qmemory/qMemory.db</code>（SQLite 单一真源）；<code>memory/</code> 只是 <code>qmemory export</code> 出来的可观察视图，删了可用一条命令重建。仓库的 <code>.gitignore</code> 已忽略 <code>.qmemory/</code>、<code>*.db</code> 与 <code>memory/</code>。</p>
+      </details>
+      <details>
+        <summary>为什么强调「0 第三方依赖」？</summary>
+        <p>运行时只用 Python 标准库（<code>sqlite3</code> / <code>json</code> / <code>argparse</code> …）。embedding 召回是一个可选注入点——不传 embedder 就完全不启用，不会悄悄拖依赖进来。</p>
+      </details>
+      <details>
+        <summary>benchmark 是第三方评测吗？</summary>
+        <p>不是。36 题 + 10 题 hard 是自带的小型回归基准，脚本与数据集都在仓库里，<code>qmemory bench</code> 一条命令可复跑。它只证明「改代码没把召回改坏」，不代表通用检索能力。</p>
+      </details>
+      <details>
+        <summary>现在什么版本？后面要做什么？</summary>
+        <p>当前 <strong>v0.2.0</strong>。0.2 带来独立会话开关 <code>&lt;!-- qMemory:on --&gt;</code> 与默认库名 <code>qMemory.db</code>（旧 <code>qmemory.db</code> 自动迁移）。0.3 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口；0.4：投研模板扩展、<code>qmemory mcp</code> 薄适配、PyPI 发布。</p>
+      </details>
+      <details>
+        <summary>怎么跑测试和基准？</summary>
+        <p><code>python -m pytest -q</code>（112 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot">
+    <span>dsh-qMemory · MIT © 2026 quickstudy (Thomas Yang)</span>
+    <span><a href="https://github.com/cfanseal/dsh-qmemory" target="_blank" rel="noopener">github.com/cfanseal/dsh-qmemory ↗</a>　·　SQLite 单一真源 · 0 第三方依赖</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  // ---- 复制按钮 ----
+  document.querySelectorAll(".copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy") || "";
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = "已复制";
+        setTimeout(function () { btn.textContent = old; }, 1400);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () {});
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); done(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+
+  // ---- 滚动出现 ----
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+      });
+    }, { threshold: 0.1 });
+    document.querySelectorAll(".reveal").forEach(function (el) { io.observe(el); });
+  } else {
+    document.querySelectorAll(".reveal").forEach(function (el) { el.classList.add("in"); });
+  }
+
+  // ---- 星空 canvas ----
+  var cv = document.getElementById("sky");
+  if (!cv) return;
+  var ctx = cv.getContext("2d");
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var W = 0, H = 0, stars = [], t = 0;
+
+  function build() {
+    W = cv.width = Math.floor(window.innerWidth * DPR);
+    H = cv.height = Math.floor(window.innerHeight * DPR);
+    cv.style.width = window.innerWidth + "px";
+    cv.style.height = window.innerHeight + "px";
+    var n = Math.min(200, Math.round(window.innerWidth * window.innerHeight / 11000));
+    stars = [];
+    for (var i = 0; i < n; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: (Math.random() * 0.9 + 0.35) * DPR,
+        a: Math.random() * 0.5 + 0.2,
+        p: Math.random() * Math.PI * 2,
+        s: Math.random() * 0.6 + 0.2,
+        c: Math.random() < 0.12 ? "#f2c66d" : (Math.random() < 0.35 ? "#8b7cff" : "#cfd7ff")
+      });
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      var tw = reduce ? 1 : 0.72 + 0.28 * Math.sin(t * 0.0012 * st.s * 6 + st.p);
+      ctx.globalAlpha = st.a * tw;
+      ctx.fillStyle = st.c;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(ts) {
+    t = ts || 0;
+    draw();
+    if (!reduce) window.requestAnimationFrame(loop);
+  }
+
+  build();
+  loop(0);
+  window.addEventListener("resize", function () { build(); if (reduce) draw(); }, { passive: true });
+})();
+</script>
+</body>
+</html>
