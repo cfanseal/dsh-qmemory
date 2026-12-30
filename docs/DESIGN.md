@@ -113,7 +113,7 @@ qmemory/                    # 一个包，模块化（不拆 19 个子包）
 
 | 版本 | 内容 | 状态 |
 |---|---|---|
-| **0.1** | 七张表 · recall · verify（三件套）· stat 6 指标 · audit · emerge · export/import · 静态星图 · **benchmark** · **plugin 薄壳** · **101 个单测** · CI（`.github/workflows/ci.yml`） | ✅ 已落地 |
+| **0.1** | 七张表 · recall · verify（三件套）· stat 6 指标 · audit · emerge · export/import · 静态星图 · **benchmark** · **plugin 薄壳** · **109 个单测** · CI（`.github/workflows/ci.yml`） | ✅ 已落地 |
 | 0.2 | 星图时间轴回放（亮度快照对比）· `qmemory diff` · embedding provider 预留接口文档化 | 待做 |
 | 0.3 | 投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布 | 待做 |
 

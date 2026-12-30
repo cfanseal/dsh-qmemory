@@ -6,7 +6,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **101 passed**（`pytest` / `python -m unittest discover -s tests`） |
+| 单元测试 | **109 passed**（`pytest` / `python -m unittest discover -s tests`） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -245,20 +245,28 @@ qMemory/
 │   ├── cli.py          # qmemory 命令行
 │   ├── config.py / util.py
 ├── plugin/             # DSH 薄壳插件（cordis.patch.yml + lib/index.js + install.py）
-├── bench/              # corpus.jsonl / golden.jsonl / golden_hard.jsonl
-├── tests/              # 101 个单元测试（unittest / pytest 均可）
-├── docs/               # DESIGN / METRICS / COMPARISON / BENCHMARK
+├── bench/              # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
+├── tests/              # 109 个单元测试（13 个 test_*.py + _base.py + test_structure.py，见 tests/README.md）
+├── docs/               # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
 ├── templates/investing/# 投研领域模板（可选）
 ├── examples/           # quickstart.py / load_seed.py
+├── .github/workflows/  # CI：unittest + bench
 ├── AGENTS.md           # 只有一行开关 + 纪律 + 命令表
-└── LICENSE             # MIT
+├── LICENSE             # MIT（quickstudy / Thomas Yang）
+└── pyproject.toml      # 打包配置（entry point: qmemory）
 ```
+
+> **目录规划（每个目录放什么、新文件该放哪、运行期目录约定）见 [`docs/STRUCTURE.md`](docs/STRUCTURE.md)；
+> 测试目录见 [`tests/README.md`](tests/README.md)。**
+
+**运行期目录（不入 git）**：`.qmemory/`（SQLite 真源）· `memory/`（`qmemory export` 导出）· `ui/index.html`（`qmemory ui` 生成）。
+删 `memory/` 或 `ui/` 不丢数据；删 `.qmemory/qmemory.db` 才是真删库。
 
 ---
 
 ## 11. 路线图
 
-- **0.1（当前）**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 101 测试
+- **0.1（当前）**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 109 测试
 - **0.2**：星等/衰减的更多可视化（时间轴回放）、`qmemory diff` 快照对比、embedding provider 插件接口
 - **0.3**：投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布
 
@@ -267,8 +275,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 101 passed
-python -m unittest discover -s tests      # 同样 101 个（标准库，无第三方依赖）
+python -m pytest -q                       # 109 passed
+python -m unittest discover -s tests      # 同样 109 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 
