@@ -4,6 +4,8 @@
 
 `qmemory` · Python ≥ 3.11 · SQLite 单一真源 · **0 第三方依赖** · MIT · 作者 **quickstudy (Thomas Yang)**
 
+> 🌐 项目主页：[`docs/index.html`](docs/index.html) —— 开启 GitHub Pages 后访问 <https://cfanseal.github.io/dsh-qmemory/>
+
 | 验证 | 数值 |
 |---|---|
 | 单元测试 | **112 passed**（`pytest` / `python -m unittest discover -s tests`） |
@@ -254,7 +256,7 @@ qMemory/
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
 ├── tests/                      # 112 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
-├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
+├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
 ├── .github/workflows/          # CI：unittest + bench

@@ -18,7 +18,7 @@ qMemory/
 │       └── install.py
 ├── tests/                # ④ 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
 ├── bench/                # ⑤ benchmark 数据：corpus / golden / golden_hard（+ README）
-├── docs/                 # ⑥ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
+├── docs/                 # ⑥ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK · 推广页 index.html
 ├── examples/             # ⑦ 可运行例子：quickstart.py / load_seed.py
 ├── templates/            # ⑧ 领域模板：investing/seed.jsonl
 ├── .github/workflows/    # CI：unittest + bench（Python 3.11 / 3.12）
