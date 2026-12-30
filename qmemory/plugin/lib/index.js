@@ -4,8 +4,8 @@
 //      → 跑 `python -m qmemory gate "<本轮问题>"`（cwd = 项目根）
 //      → 把返回的「回想 + 一条规则」用 agent.inject 注入（自动消息，非用户提问）
 // 2) 每个会话首轮：跑 `python -m qmemory brief` 一次（幂等；落 .qmemory/brief_sent.json）
-// 3) 会话开关：该会话 cwd 向上最近的 AGENTS.md 里有 `<!-- qframe:on -->` 才启用
-//    （和 qFrame 共用同一个开关标记 —— 项目侧只需要这一行，可换 QMEMORY_MARK 环境变量）
+// 3) 会话开关：该会话 cwd 向上最近的 AGENTS.md 里有 `<!-- qMemory:on -->` 才启用
+//    （qMemory 独立开关标记，项目侧只需要这一行，可用 QMEMORY_MARK 环境变量覆盖）
 //
 // 日志：<项目根>/.qmemory/qmemory_plugin.log
 import { spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ export const name = "dsh-plugin-qMemory";
 export const version = "0.1.0";
 export const inject = ["agents"];
 
-export const QFRAME_MARK = process.env.QMEMORY_MARK || "<!-- qframe:on -->";
+export const QMEMORY_MARK = process.env.QMEMORY_MARK || "<!-- qMemory:on -->";
 const GATE_EVERY_MS = 1500;
 
 let ROOT = "";
@@ -51,7 +51,7 @@ export function sessionEnabled(session, nowMs) {
       try {
         const f = join(d, "AGENTS.md");
         if (existsSync(f)) {
-          ok = readFileSync(f, "utf8").indexOf(QFRAME_MARK) >= 0;
+          ok = readFileSync(f, "utf8").indexOf(QMEMORY_MARK) >= 0;
           break;
         }
       } catch (e) {

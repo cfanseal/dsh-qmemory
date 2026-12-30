@@ -22,7 +22,7 @@
 | 用途 | 项目内记忆：投研 / 学习 / 创意 | 通用 agent 记忆大杂烩 |
 | 依赖 | Python 标准库（0 第三方依赖） | 不为「多 Provider SDK」引入依赖 |
 
-**对 agent 的依赖只有一个开关**：`AGENTS.md` 里的 `<!-- qframe:on -->`（与 qFrame 共用；插件名换了只改这里一处）。
+**对 agent 的依赖只有一个开关**：`AGENTS.md` 里的 `<!-- qMemory:on -->`（qMemory 独立开关；插件名换了只改这里一处）。
 
 ---
 
@@ -92,7 +92,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | 冲突只提醒不自动改 | `revise.find_conflicts`（词面 Jaccard ≥ 0.55） |
 | 五条回路（shown→use→revise→link→emerge） | `feedback` / `revise` / `store.edge_add` / `emerge` |
 | 注入三层上限、每轮一条规则 | `gate.turn`（≤900 字）/ `gate.brief`（≤500 字） |
-| 插件 `sessionEnabled` 读 AGENTS.md 开关 | `qmemory/plugin/lib/index.js` 同款（复用 `<!-- qframe:on -->`） |
+| 插件 `sessionEnabled` 读 AGENTS.md 开关 | `qmemory/plugin/lib/index.js`（读 `<!-- qMemory:on -->`） |
 | 审计抓过的三类坑 | `audit.py`：strength-flat（常量）/ missing-formula（两套口径）/ dangling-supersede（淘汰名还在） |
 
 **没有照搬的**：多级 stage 迁移（raw→settled→node 的 promote/demote/retire 状态机）、`srch_post` 倒排表、
@@ -111,7 +111,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | D5 | 每 query 词取**最强字段**权重（不是字段相加） | 默认 `title=claim[:60]` 时相加会重复计分，trigger 最高权的语义会失效 |
 | D6 | 涌现只落候选（fingerprint 幂等），`accept` 才成星 | 机器给候选，人负责确认；重复扫描不重开已处理的候选 |
 | D7 | 审计 findings 用确定性 fid（rule+detail 的 sha1 前 12 位） | 重复运行幂等；不再复现的自动标 `fixed` |
-| D8 | 插件只做「每轮 gate + 首轮 brief」，不实现 tick / 哨兵 / broker | 薄壳，无第三方依赖；重活在 qFrame 那边 |
+| D8 | 插件只做「每轮 gate + 首轮 brief」，不实现 tick / 哨兵 / broker | 薄壳，无第三方依赖 |
 | D9 | `escape` 列改名 `escape_flag` | SQLite 里 `ESCAPE` 是保留字（第一版 DDL 就撞上了） |
 | D10 | benchmark 用自带 36 题 + 10 题 hard，脚本随仓库 | 可复跑；明确标注「自带回归基准，不是第三方评测」 |
 

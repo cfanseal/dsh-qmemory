@@ -198,9 +198,9 @@ qmemory gate "<本轮问题>" ｜ qmemory brief            （DSH 插件用）
 
 ## 8. DSH 插件（薄壳）
 
-`qmemory/plugin/` 是 DSH 内核插件的薄壳（随包分发，与 qFrame 同款机制，无第三方依赖）：
+`qmemory/plugin/` 是 DSH 内核插件的薄壳（随包分发，无第三方依赖）：
 
-- 会话开关：该会话 `AGENTS.md` 里有 `<!-- qframe:on -->` 才启用（**与 qFrame 共用同一开关**，项目只需这一行）
+- 会话开关：该会话 `AGENTS.md` 里有 `<!-- qMemory:on -->` 才启用（**qMemory 独立开关**，项目只需这一行；可用 `QMEMORY_MARK` 环境变量覆盖）
 - 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（自动消息，非用户提问）
 - 会话首轮 → `python -m qmemory brief`（幂等，落 `.qmemory/brief_sent.json`）
 

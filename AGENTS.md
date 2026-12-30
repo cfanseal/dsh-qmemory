@@ -1,5 +1,5 @@
-<!-- qframe:on -->
-<!-- 本项目的**唯一**会话开关：qFrame / dsh-plugin-qMemory 都认这一行；插件名换了也只改这里一处。 -->
+<!-- qMemory:on -->
+<!-- 本项目的**唯一**会话开关：dsh-plugin-qMemory 只认这一行；插件名换了也只改这里一处。 -->
 <!-- 删掉这行 → 本项目的会话收不到「回想 + 规则」注入（qmemory CLI 仍可手动用）。 -->
 
 # AGENTS · dsh-qMemory

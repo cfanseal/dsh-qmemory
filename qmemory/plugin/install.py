@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-r"""把 dsh-plugin-qMemory 装进一个 DSH profile（机制同 dsh_plugin_qframe/install.py）。
+r"""把 dsh-plugin-qMemory 装进一个 DSH profile。
 
 用法：
     python plugin\install.py                 # 默认 profile=sdk
