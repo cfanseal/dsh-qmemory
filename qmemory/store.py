@@ -1,0 +1,586 @@
+# -*- coding: utf-8 -*-
+"""SQLite 存储层 —— 知识库唯一真源。
+
+表：nodes（知识）· edges（边）· uses（采用明细）· asserts（断言）·
+    candidates（涌现候选）· findings（审计发现）· meta（元信息）。
+memory/ 目录只是 export 出来的观察视图，可随时重建。
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any, Iterable
+
+from . import config
+from .util import now_iso, sha1_short, to_date
+
+SCHEMA_VERSION = "1"
+
+KINDS = ("judgment", "fact", "entity", "opinion", "question")
+STAGES = ("active", "settled", "superseded", "retired")
+VERDICTS = ("pending", "supported", "falsified")
+USE_OUTCOMES = ("accepted", "rejected")
+ASSERT_STATUS = ("pending", "true", "false", "void")
+CAND_STATUS = ("open", "accepted", "dismissed")
+FINDING_STATUS = ("open", "fixed", "waived")
+FINDING_LEVELS = ("info", "warn", "error")
+
+DDL = (
+    """CREATE TABLE IF NOT EXISTS nodes(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL DEFAULT 'judgment',
+        scope TEXT NOT NULL DEFAULT 'default',
+        title TEXT,
+        claim TEXT NOT NULL,
+        body TEXT,
+        trigger TEXT,
+        tags TEXT NOT NULL DEFAULT '',
+        entities TEXT NOT NULL DEFAULT '',
+        stage TEXT NOT NULL DEFAULT 'active',
+        as_of TEXT,
+        falsified_by TEXT,
+        verdict TEXT NOT NULL DEFAULT 'pending',
+        hits INTEGER NOT NULL DEFAULT 0,
+        shown INTEGER NOT NULL DEFAULT 0,
+        rejected INTEGER NOT NULL DEFAULT 0,
+        last_used TEXT,
+        revise_count INTEGER NOT NULL DEFAULT 0,
+        supersedes TEXT,
+        superseded_by TEXT,
+        escape_flag INTEGER NOT NULL DEFAULT 0,
+        brightness REAL NOT NULL DEFAULT 0,
+        stars INTEGER NOT NULL DEFAULT 1,
+        degree INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT,
+        updated_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_nodes_kind ON nodes(kind)",
+    "CREATE INDEX IF NOT EXISTS idx_nodes_stage ON nodes(stage)",
+    "CREATE INDEX IF NOT EXISTS idx_nodes_scope ON nodes(scope)",
+    """CREATE TABLE IF NOT EXISTS edges(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        a TEXT NOT NULL,
+        b TEXT NOT NULL,
+        rel TEXT NOT NULL,
+        kind4 TEXT NOT NULL DEFAULT 'semantic',
+        strength REAL NOT NULL DEFAULT 3.0,
+        weight REAL NOT NULL DEFAULT 0,
+        cross_validate INTEGER NOT NULL DEFAULT 1,
+        evidence TEXT NOT NULL DEFAULT '',
+        created_at TEXT,
+        updated_at TEXT,
+        UNIQUE(a, b, rel)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_edges_a ON edges(a)",
+    "CREATE INDEX IF NOT EXISTS idx_edges_b ON edges(b)",
+    "CREATE INDEX IF NOT EXISTS idx_edges_kind4 ON edges(kind4)",
+    """CREATE TABLE IF NOT EXISTS uses(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key TEXT NOT NULL,
+        used_at TEXT NOT NULL,
+        purpose TEXT NOT NULL DEFAULT '',
+        outcome TEXT NOT NULL DEFAULT 'accepted',
+        right INTEGER,
+        judged_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_uses_key ON uses(key)",
+    """CREATE TABLE IF NOT EXISTS asserts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_name TEXT NOT NULL DEFAULT 'default',
+        text TEXT NOT NULL,
+        key TEXT,
+        due TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        note TEXT NOT NULL DEFAULT '',
+        judged_at TEXT,
+        created_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_asserts_status ON asserts(status)",
+    """CREATE TABLE IF NOT EXISTS candidates(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fp TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        score REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT,
+        resolved_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_candidates_status ON candidates(status)",
+    """CREATE TABLE IF NOT EXISTS findings(
+        fid TEXT PRIMARY KEY,
+        rule TEXT NOT NULL,
+        level TEXT NOT NULL DEFAULT 'warn',
+        detail TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT,
+        updated_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status)",
+    """CREATE TABLE IF NOT EXISTS meta(
+        key TEXT PRIMARY KEY,
+        value TEXT
+    )""",
+)
+
+_NODE_UPDATABLE = {
+    "kind", "scope", "title", "claim", "body", "trigger", "tags", "entities",
+    "stage", "as_of", "falsified_by", "verdict", "hits", "shown", "rejected",
+    "last_used", "revise_count", "supersedes", "superseded_by", "escape_flag",
+    "brightness", "stars", "degree", "created_at", "updated_at",
+}
+
+
+def _row(r) -> dict | None:
+    return dict(r) if r is not None else None
+
+
+def _rows(rs: Iterable) -> list[dict]:
+    return [dict(r) for r in rs]
+
+
+class Store:
+    """一个项目一份 SQLite。用法：with Store(path) as st: ..."""
+
+    def __init__(self, path: str | Any = ":memory:"):
+        self.path = config.prepare(path)
+        self.conn = sqlite3.connect(self.path)
+        self.conn.row_factory = sqlite3.Row
+        try:
+            self.conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.Error:
+            pass
+        self._init_schema()
+
+    # ── 基础 ────────────────────────────────────────────────
+    def _init_schema(self) -> None:
+        with self.conn:
+            for stmt in DDL:
+                self.conn.execute(stmt)
+            self.conn.execute(
+                "INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', ?)",
+                (SCHEMA_VERSION,),
+            )
+            self.conn.execute(
+                "INSERT OR IGNORE INTO meta(key, value) VALUES('created_at', ?)",
+                (now_iso(),),
+            )
+
+    def close(self) -> None:
+        try:
+            self.conn.close()
+        except sqlite3.Error:
+            pass
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ── meta ───────────────────────────────────────────────
+    def meta_get(self, key: str, default=None):
+        r = self.conn.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r["value"] if r else default
+
+    def meta_set(self, key: str, value) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO meta(key, value) VALUES(?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, str(value)),
+            )
+
+    # ── nodes ──────────────────────────────────────────────
+    def node_get(self, key: str) -> dict | None:
+        return _row(self.conn.execute("SELECT * FROM nodes WHERE key=?", (str(key),)).fetchone())
+
+    def node_put(
+        self,
+        key: str,
+        claim: str,
+        *,
+        kind: str | None = None,
+        title: str | None = None,
+        body: str | None = None,
+        trigger: str | None = None,
+        tags: str | list | tuple | None = None,
+        entities: str | list | tuple | None = None,
+        stage: str | None = None,
+        as_of: str | None = None,
+        falsified_by: str | None = None,
+        verdict: str | None = None,
+        scope: str | None = None,
+        supersedes: str | None = None,
+        escape: bool | None = None,
+    ) -> dict:
+        """写入一条知识。已存在时：只覆盖显式传入（非 None）的字段。"""
+        key = str(key).strip()
+        if not key:
+            raise ValueError("key 不能为空")
+        claim = str(claim).strip()
+        if not claim:
+            raise ValueError("claim 不能为空")
+        if stage is not None and stage not in STAGES:
+            raise ValueError("stage 必须是 %s，收到 %r" % (STAGES, stage))
+        if verdict is not None and verdict not in VERDICTS:
+            raise ValueError("verdict 必须是 %s，收到 %r" % (VERDICTS, verdict))
+        if kind is not None and not str(kind).strip():
+            raise ValueError("kind 不能为空")
+
+        def _tag(v):
+            if v is None:
+                return None
+            return ",".join(x.strip() for x in (v.split(",") if isinstance(v, str) else v) if str(x).strip())
+
+        def _date(v):
+            if v is None:
+                return None
+            d = to_date(v)
+            return d.isoformat() if d else str(v)
+
+        now = now_iso()
+        old = self.node_get(key)
+        if old is None:
+            self.conn.execute(
+                "INSERT INTO nodes(key, kind, scope, title, claim, body, trigger, tags, entities,"
+                " stage, as_of, falsified_by, verdict, supersedes, escape_flag, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    key,
+                    kind or "judgment",
+                    scope or "default",
+                    title if title is not None else claim[:60],
+                    claim,
+                    body or "",
+                    trigger or "",
+                    _tag(tags) or "",
+                    _tag(entities) or "",
+                    stage or "active",
+                    _date(as_of),
+                    falsified_by or "",
+                    verdict or "pending",
+                    supersedes,
+                    1 if escape else 0,
+                    now,
+                    now,
+                ),
+            )
+        else:
+            sets, args = [], []
+            for col, val in (
+                ("kind", kind), ("scope", scope), ("title", title), ("claim", claim),
+                ("body", body), ("trigger", trigger), ("tags", _tag(tags)),
+                ("entities", _tag(entities)), ("stage", stage), ("as_of", _date(as_of)),
+                ("falsified_by", falsified_by), ("verdict", verdict), ("supersedes", supersedes),
+            ):
+                if val is not None:
+                    sets.append("%s=?" % col)
+                    args.append(val)
+            if escape is not None:
+                sets.append("escape_flag=?")
+                args.append(1 if escape else 0)
+            sets.append("updated_at=?")
+            args.append(now)
+            args.append(key)
+            self.conn.execute("UPDATE nodes SET %s WHERE key=?" % ", ".join(sets), args)
+        self.conn.commit()
+        return self.node_get(key)  # type: ignore[return-value]
+
+    def node_update(self, key: str, **fields) -> dict | None:
+        """底层字段更新（白名单列）。业务层请优先用各模块的函数。"""
+        bad = set(fields) - _NODE_UPDATABLE
+        if bad:
+            raise KeyError("不可更新的字段：%s" % sorted(bad))
+        if not fields:
+            return self.node_get(key)
+        fields["updated_at"] = fields.get("updated_at", now_iso())
+        cols = ", ".join("%s=?" % k for k in fields)
+        args = list(fields.values()) + [str(key)]
+        self.conn.execute("UPDATE nodes SET %s WHERE key=?" % cols, args)
+        self.conn.commit()
+        return self.node_get(key)
+
+    def node_list(self, *, kind=None, stage=None, scope=None) -> list[dict]:
+        sql = "SELECT * FROM nodes WHERE 1=1"
+        args: list[Any] = []
+        if kind:
+            kinds = (kind,) if isinstance(kind, str) else tuple(kind)
+            sql += " AND kind IN (%s)" % ",".join("?" * len(kinds))
+            args.extend(kinds)
+        if stage:
+            stages = (stage,) if isinstance(stage, str) else tuple(stage)
+            sql += " AND stage IN (%s)" % ",".join("?" * len(stages))
+            args.extend(stages)
+        if scope:
+            sql += " AND scope=?"
+            args.append(scope)
+        sql += " ORDER BY key"
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    def node_count(self, **kw) -> int:
+        return len(self.node_list(**kw))
+
+    # ── edges ──────────────────────────────────────────────
+    def edge_add(
+        self,
+        a: str,
+        b: str,
+        rel: str = "relates",
+        *,
+        kind4: str | None = None,
+        strength: float = 3.0,
+        evidence: str = "",
+        cross_validate: int = 1,
+    ) -> dict:
+        """加一条边（同 a,b,rel 幂等 upsert）。weight 按 graph.edge_weight 公式算。"""
+        from . import graph
+
+        a, b = str(a).strip(), str(b).strip()
+        if a == b:
+            raise ValueError("不允许自环边：%s" % a)
+        rel = (rel or "relates").strip()
+        k4 = kind4 or graph.infer_kind4(rel)
+        if k4 not in graph.KIND4_WEIGHT:
+            raise ValueError("kind4 必须是 %s，收到 %r" % (tuple(graph.KIND4_WEIGHT), k4))
+        w = graph.edge_weight(kind4=k4, rel=rel, strength=strength, cross_validate=cross_validate)
+        now = now_iso()
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO edges(a, b, rel, kind4, strength, weight, cross_validate, evidence, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(a, b, rel) DO UPDATE SET kind4=excluded.kind4, strength=excluded.strength,"
+                " weight=excluded.weight, cross_validate=excluded.cross_validate, evidence=excluded.evidence,"
+                " updated_at=excluded.updated_at",
+                (a, b, rel, k4, float(strength), float(w), int(cross_validate), evidence or "", now, now),
+            )
+        return self.edge_get(a, b, rel)  # type: ignore[return-value]
+
+    def edge_get(self, a: str, b: str, rel: str | None = None) -> dict | None:
+        if rel is None:
+            return _row(self.conn.execute(
+                "SELECT * FROM edges WHERE (a=? AND b=?) OR (a=? AND b=?)", (a, b, b, a)).fetchone())
+        return _row(self.conn.execute(
+            "SELECT * FROM edges WHERE a=? AND b=? AND rel=?", (a, b, rel)).fetchone())
+
+    def edge_list(self, *, key=None, kind4=None, rel=None) -> list[dict]:
+        sql = "SELECT * FROM edges WHERE 1=1"
+        args: list[Any] = []
+        if key:
+            sql += " AND (a=? OR b=?)"
+            args.extend([key, key])
+        if kind4:
+            sql += " AND kind4=?"
+            args.append(kind4)
+        if rel:
+            sql += " AND rel=?"
+            args.append(rel)
+        sql += " ORDER BY weight DESC, id"
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    def edge_delete(self, a: str, b: str, rel: str | None = None) -> int:
+        if rel is None:
+            cur = self.conn.execute("DELETE FROM edges WHERE (a=? AND b=?) OR (a=? AND b=?)", (a, b, b, a))
+        else:
+            cur = self.conn.execute("DELETE FROM edges WHERE a=? AND b=? AND rel=?", (a, b, rel))
+        self.conn.commit()
+        return cur.rowcount
+
+    # ── uses（采用明细）────────────────────────────────────
+    def use_record(self, key: str, outcome: str = "accepted", *, right=None,
+                   purpose: str = "", today: str | None = None) -> dict:
+        """记一次「采用」。accepted → hits+1；rejected → 不加 hits，rejected+1。"""
+        if outcome not in USE_OUTCOMES:
+            raise ValueError("outcome 必须是 %s，收到 %r" % (USE_OUTCOMES, outcome))
+        if self.node_get(key) is None:
+            raise KeyError("节点不存在：%s" % key)
+        now = now_iso()
+        right_i = None if right is None else (1 if right else 0)
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO uses(key, used_at, purpose, outcome, right) VALUES (?,?,?,?,?)",
+                (key, now, purpose or "", outcome, right_i),
+            )
+            if outcome == "accepted":
+                self.conn.execute(
+                    "UPDATE nodes SET hits=hits+1, last_used=?, updated_at=? WHERE key=?",
+                    (now, now, key),
+                )
+            else:
+                self.conn.execute(
+                    "UPDATE nodes SET rejected=rejected+1, updated_at=? WHERE key=?", (now, key))
+        return {"id": cur.lastrowid, "key": key, "outcome": outcome, "right": right_i}
+
+    def use_judge(self, use_id: int, right) -> dict | None:
+        """给某次采用判对错：right=True/False。"""
+        now = now_iso()
+        with self.conn:
+            self.conn.execute(
+                "UPDATE uses SET right=?, judged_at=? WHERE id=?",
+                (1 if right else 0, now, int(use_id)),
+            )
+        return _row(self.conn.execute("SELECT * FROM uses WHERE id=?", (int(use_id),)).fetchone())
+
+    def use_list(self, *, key=None, outcome=None, limit: int = 200) -> list[dict]:
+        sql = "SELECT * FROM uses WHERE 1=1"
+        args: list[Any] = []
+        if key:
+            sql += " AND key=?"
+            args.append(key)
+        if outcome:
+            sql += " AND outcome=?"
+            args.append(outcome)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(int(limit))
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    # ── asserts（断言）──────────────────────────────────────
+    def assert_add(self, text: str, due: str, *, key: str | None = None,
+                   group: str = "default", today: str | None = None) -> int:
+        text = str(text).strip()
+        if not text:
+            raise ValueError("断言 text 不能为空")
+        d = to_date(due)
+        if d is None:
+            raise ValueError("due 必须是 YYYY-MM-DD，收到 %r" % (due,))
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO asserts(group_name, text, key, due, status, created_at) VALUES (?,?,?,?, 'pending', ?)",
+                (group or "default", text, key, d.isoformat(), now_iso()),
+            )
+        return int(cur.lastrowid)
+
+    def assert_get(self, aid: int) -> dict | None:
+        return _row(self.conn.execute("SELECT * FROM asserts WHERE id=?", (int(aid),)).fetchone())
+
+    def assert_list(self, *, status=None, key=None) -> list[dict]:
+        sql = "SELECT * FROM asserts WHERE 1=1"
+        args: list[Any] = []
+        if status:
+            sql += " AND status=?"
+            args.append(status)
+        if key:
+            sql += " AND key=?"
+            args.append(key)
+        sql += " ORDER BY due, id"
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    def assert_judge(self, aid: int, status: str, note: str = "") -> dict:
+        if status not in ("true", "false", "void"):
+            raise ValueError("status 只能是 true / false / void，收到 %r" % (status,))
+        row = self.assert_get(aid)
+        if row is None:
+            raise KeyError("断言不存在：%s" % aid)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE asserts SET status=?, note=?, judged_at=? WHERE id=?",
+                (status, note or "", now_iso(), int(aid)),
+            )
+        return self.assert_get(aid)  # type: ignore[return-value]
+
+    # ── candidates（涌现候选）────────────────────────────────
+    def cand_add(self, kind: str, payload: dict, score: float = 0.0) -> tuple[int, bool]:
+        """幂等写入候选；返回 (id, 是否新建)。同指纹已存在（含已处理）→ 不重开。"""
+        fp = sha1_short(kind + "|" + json.dumps(payload, ensure_ascii=False, sort_keys=True))
+        row = self.conn.execute("SELECT id FROM candidates WHERE fp=?", (fp,)).fetchone()
+        if row:
+            return int(row["id"]), False
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO candidates(fp, kind, payload, score, status, created_at) VALUES (?,?,?,?, 'open', ?)",
+                (fp, kind, json.dumps(payload, ensure_ascii=False), float(score), now_iso()),
+            )
+        return int(cur.lastrowid), True
+
+    def cand_get(self, cid: int) -> dict | None:
+        r = _row(self.conn.execute("SELECT * FROM candidates WHERE id=?", (int(cid),)).fetchone())
+        if r:
+            r["payload"] = json.loads(r["payload"])
+        return r
+
+    def cand_list(self, *, status: str | None = None) -> list[dict]:
+        if status:
+            rs = self.conn.execute(
+                "SELECT * FROM candidates WHERE status=? ORDER BY id", (status,)).fetchall()
+        else:
+            rs = self.conn.execute("SELECT * FROM candidates ORDER BY id").fetchall()
+        out = []
+        for r in rs:
+            d = dict(r)
+            d["payload"] = json.loads(d["payload"])
+            out.append(d)
+        return out
+
+    def cand_resolve(self, cid: int, status: str) -> dict:
+        if status not in ("accepted", "dismissed"):
+            raise ValueError("候选只能置 accepted / dismissed，收到 %r" % (status,))
+        if self.cand_get(cid) is None:
+            raise KeyError("候选不存在：%s" % cid)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE candidates SET status=?, resolved_at=? WHERE id=?",
+                (status, now_iso(), int(cid)),
+            )
+        return self.cand_get(cid)  # type: ignore[return-value]
+
+    # ── findings（审计发现）─────────────────────────────────
+    def finding_upsert(self, rule: str, detail: str, level: str = "warn") -> str:
+        if level not in FINDING_LEVELS:
+            raise ValueError("level 必须是 %s" % (FINDING_LEVELS,))
+        fid = sha1_short(rule + "|" + detail)
+        now = now_iso()
+        old = self.finding_get(fid)
+        with self.conn:
+            if old is None:
+                self.conn.execute(
+                    "INSERT INTO findings(fid, rule, level, detail, status, created_at, updated_at)"
+                    " VALUES (?,?,?,?, 'open', ?, ?)",
+                    (fid, rule, level, detail, now, now),
+                )
+            else:
+                status = "open" if old["status"] == "fixed" else old["status"]
+                self.conn.execute(
+                    "UPDATE findings SET level=?, detail=?, status=?, updated_at=? WHERE fid=?",
+                    (level, detail, status, now, fid),
+                )
+        return fid
+
+    def finding_get(self, fid: str) -> dict | None:
+        return _row(self.conn.execute("SELECT * FROM findings WHERE fid=?", (fid,)).fetchone())
+
+    def finding_list(self, *, status=None, level=None) -> list[dict]:
+        sql = "SELECT * FROM findings WHERE 1=1"
+        args: list[Any] = []
+        if status:
+            sql += " AND status=?"
+            args.append(status)
+        if level:
+            sql += " AND level=?"
+            args.append(level)
+        sql += " ORDER BY CASE level WHEN 'error' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, fid"
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    def finding_set_status(self, fid: str, status: str) -> dict:
+        if status not in FINDING_STATUS:
+            raise ValueError("status 必须是 %s" % (FINDING_STATUS,))
+        if self.finding_get(fid) is None:
+            raise KeyError("finding 不存在：%s" % fid)
+        with self.conn:
+            self.conn.execute("UPDATE findings SET status=?, updated_at=? WHERE fid=?", (status, now_iso(), fid))
+        return self.finding_get(fid)  # type: ignore[return-value]
+
+    # ── counts ─────────────────────────────────────────────
+    def counts(self) -> dict:
+        q = lambda s: self.conn.execute(s).fetchone()[0]
+        return {
+            "nodes": q("SELECT COUNT(*) FROM nodes"),
+            "edges": q("SELECT COUNT(*) FROM edges"),
+            "uses": q("SELECT COUNT(*) FROM uses"),
+            "asserts": q("SELECT COUNT(*) FROM asserts"),
+            "candidates": q("SELECT COUNT(*) FROM candidates"),
+            "findings": q("SELECT COUNT(*) FROM findings"),
+        }
+
+    def schema_version(self) -> str:
+        return str(self.meta_get("schema_version", SCHEMA_VERSION))

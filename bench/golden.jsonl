@@ -1,0 +1,36 @@
+{"id": "g01", "query": "怎么用 PB 分位判断估值高低？", "expect": ["inv.pb_percentile"]}
+{"id": "g02", "query": "行业比较的三个透镜是什么", "expect": ["inv.three_lens"]}
+{"id": "g03", "query": "周期股的 ROE 高点能不能买", "expect": ["inv.cyclical_roe"]}
+{"id": "g04", "query": "AI 产业链受益标的怎么排序", "expect": ["inv.supply_chokepoint"]}
+{"id": "g05", "query": "超额收益从哪里来", "expect": ["inv.expectation_gap"]}
+{"id": "g06", "query": "库存周期有哪四个阶段", "expect": ["inv.inventory_cycle"]}
+{"id": "g07", "query": "卖方一致预期太热说明什么", "expect": ["inv.sell_side_crowding"]}
+{"id": "g08", "query": "经营现金流比净利润低说明什么", "expect": ["inv.cashflow_quality"]}
+{"id": "g09", "query": "两融余额怎么看杠杆情绪", "expect": ["inv.margin_leverage"]}
+{"id": "g10", "query": "单一券商观点能直接当判据吗", "expect": ["inv.cross_check"]}
+{"id": "g11", "query": "重资产行业的资本开支周期怎么看", "expect": ["inv.capex_cycle"]}
+{"id": "g12", "query": "买入的安全边际要满足什么条件", "expect": ["inv.margin_of_safety"]}
+{"id": "g13", "query": "怎么复习记得更牢，主动回忆有用吗", "expect": ["learn.active_recall"]}
+{"id": "g14", "query": "间隔重复的复习间隔怎么安排", "expect": ["learn.spaced_repetition"]}
+{"id": "g15", "query": "费曼学习法怎么做", "expect": ["learn.feynman"]}
+{"id": "g16", "query": "看懂了却不会用，是不是能力错觉", "expect": ["learn.illusion_competence"]}
+{"id": "g17", "query": "读书笔记应该记什么，要不要摘抄", "expect": ["learn.notes_conclusion"]}
+{"id": "g18", "query": "刻意练习怎么练", "expect": ["learn.deliberate_practice"]}
+{"id": "g19", "query": "组块化对工作记忆有什么帮助", "expect": ["learn.chunking"]}
+{"id": "g20", "query": "为什么说写作是最强的学习方式", "expect": ["learn.write_to_learn"]}
+{"id": "g21", "query": "怎么给知识写提取线索和触发词", "expect": ["learn.retrieval_cue"]}
+{"id": "g22", "query": "创意怎么用反转思路", "expect": ["create.inversion"]}
+{"id": "g23", "query": "SCAMPER 七问是哪七问", "expect": ["create.scamper"]}
+{"id": "g24", "query": "限定条件能激发创意吗", "expect": ["create.constraints"]}
+{"id": "g25", "query": "卡片盒笔记法怎么做", "expect": ["create.zettelkasten"]}
+{"id": "g26", "query": "写初稿卡住怎么办", "expect": ["create.shitty_first_draft"]}
+{"id": "g27", "query": "什么证据会证伪一条判断，要不要写清楚", "expect": ["mem.falsified_by"]}
+{"id": "g28", "query": "知识为什么要带 as_of 时效", "expect": ["mem.as_of"]}
+{"id": "g29", "query": "展示和采用有什么区别", "expect": ["mem.shown_vs_use"]}
+{"id": "g30", "query": "边的四类是哪四类，共现边怎么处理", "expect": ["mem.edge_kinds"]}
+{"id": "g31", "query": "涌现出来的候选要人确认吗", "expect": ["mem.emergence"]}
+{"id": "g32", "query": "审计里评分字段全是常量是什么坑", "expect": ["mem.audit_pitfalls"]}
+{"id": "g33", "query": "类比迁移怎么帮助解决当前问题", "expect": ["create.analogy"]}
+{"id": "g34", "query": "学习后 24 小时内要做什么", "expect": ["learn.interval_review"]}
+{"id": "g35", "query": "从读者的问题出发还是从素材出发组织内容", "expect": ["create.reader_question"]}
+{"id": "g36", "query": "删掉不服务主题的段落有必要吗", "expect": ["create.kill_darlings"]}

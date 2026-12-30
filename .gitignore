@@ -1,0 +1,27 @@
+# qMemory 本地数据（知识库真源在 SQLite，不入库）
+.qmemory/
+*.db
+*.db-wal
+*.db-shm
+
+# 观察导出目录（可用 `qmemory export` 重建）
+memory/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

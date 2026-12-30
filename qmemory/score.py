@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""量化：6 个可复跑指标 + 星图健康度。
+
+每个指标都自带口径公式（METRICS[...]["formula"]）—— 防止「两套口径」：
+一个数字只有一处算得出来，写进报告时把公式一起带上。
+"""
+from __future__ import annotations
+
+from datetime import date
+
+from . import feedback, verify
+from .util import to_date
+
+DEFAULT_TTL_DAYS = 90
+BRIGHT_NODE_THRESHOLD = 0.5
+
+METRICS = {
+    "recall_at_k": {
+        "label": "召回@k",
+        "formula": "expect key 出现在 top-k 的题数 / golden 总题数（qmemory bench 计算）",
+        "source": "bench",
+    },
+    "adoption_rate": {
+        "label": "采用率",
+        "formula": "hits>0 的 judgment 节点数 / 全部 judgment 节点数",
+    },
+    "use_precision": {
+        "label": "采用准确率",
+        "formula": "accepted 采用次数 / (accepted + rejected 采用次数)",
+    },
+    "stale_rate": {
+        "label": "过期未复员率",
+        "formula": "as_of 早于 TTL 且 verdict=pending 的活跃节点数 / 带 as_of 的活跃节点数",
+    },
+    "edge_density": {
+        "label": "边密度",
+        "formula": "edges / nodes（同时给有效边占比 = weight>0 的边 / 全部边）",
+    },
+    "emergence_conversion": {
+        "label": "涌现候选转化率",
+        "formula": "accepted 候选 / (accepted + dismissed 候选)",
+    },
+}
+
+STAR_HEALTH_FORMULA = (
+    "0.4×有效边占比 + 0.3×亮节点占比(brightness≥0.5) + 0.3×(1−过期未复员率)"
+)
+
+
+def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
+    """算 6 个指标（recall@k 由 bench 另给）。None = 分母为 0，不是 0。"""
+    t = to_date(today) or date.today()
+    fb = feedback.adoption_stats(store)
+    nodes = store.node_list()
+    with_as_of = [n for n in nodes if n["stage"] in ("active", "settled") and n.get("as_of")]
+    stale = verify.stale_nodes(store, t, ttl_days)
+    edges = store.edge_list()
+    valid = sum(1 for e in edges if (e.get("weight") or 0) > 0)
+    active_nodes = [n for n in nodes if n["stage"] in ("active", "settled")]
+    bright = sum(1 for n in active_nodes if (n.get("brightness") or 0) >= BRIGHT_NODE_THRESHOLD)
+
+    from .emerge import conversion_rate
+
+    return {
+        "recall_at_k": None,  # 由 bench 填
+        "adoption_rate": fb["adoption_rate"],
+        "use_precision": fb["use_precision"],
+        "stale_rate": (len(stale) / len(with_as_of)) if with_as_of else None,
+        "edge_density": (len(edges) / len(nodes)) if nodes else None,
+        "valid_edge_ratio": (valid / len(edges)) if edges else None,
+        "emergence_conversion": conversion_rate(store),
+        "bright_node_ratio": (bright / len(active_nodes)) if active_nodes else None,
+        "_detail": {
+            "judgments": fb["judgments"],
+            "adopted_nodes": fb["adopted_nodes"],
+            "accepted_uses": fb["accepted_uses"],
+            "rejected_uses": fb["rejected_uses"],
+            "stale_nodes": len(stale),
+            "nodes_with_as_of": len(with_as_of),
+            "nodes": len(nodes),
+            "edges": len(edges),
+            "valid_edges": valid,
+            "bright_nodes": bright,
+            "active_nodes": len(active_nodes),
+            "ttl_days": int(ttl_days),
+            "today": t.isoformat(),
+        },
+    }
+
+
+def star_health(m: dict) -> float | None:
+    """星图健康度 = 0.4×有效边占比 + 0.3×亮节点占比 + 0.3×(1−过期未复员率)。"""
+    d = m.get("_detail") or {}
+    if not d.get("active_nodes"):
+        return None
+    ver = m.get("valid_edge_ratio") or 0.0
+    bright = m.get("bright_node_ratio") or 0.0
+    stale = m.get("stale_rate") or 0.0
+    return round(0.4 * ver + 0.3 * bright + 0.3 * (1.0 - stale), 4)
+
+
+def report(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
+    """完整量化报告：值 + 口径 + 明细 + 健康度。"""
+    m = metrics(store, today=today, ttl_days=ttl_days)
+    detail = m.pop("_detail")
+    out = {
+        "today": detail["today"],
+        "counts": store.counts(),
+        "health": star_health({**m, "_detail": detail}),
+        "health_formula": STAR_HEALTH_FORMULA,
+        "detail": detail,
+        "metrics": {},
+    }
+    for name, meta in METRICS.items():
+        out["metrics"][name] = {
+            "label": meta["label"],
+            "formula": meta["formula"],
+            "value": m.get(name),
+        }
+    # 附带指标（不进 6 项，但报告里可看）
+    out["extras"] = {
+        "valid_edge_ratio": {"label": "有效边占比", "value": m.get("valid_edge_ratio"),
+                             "formula": "weight>0 的边 / 全部边"},
+        "bright_node_ratio": {"label": "亮节点占比", "value": m.get("bright_node_ratio"),
+                              "formula": "brightness≥%.1f 的活跃节点 / 活跃节点" % BRIGHT_NODE_THRESHOLD},
+    }
+    return out

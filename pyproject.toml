@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsh-qmemory"
+version = "0.1.0"
+description = "dsh-qMemory: a self-verifying, quantifiable memory star-map for project-scoped knowledge (investment research / learning / creative work)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "quickstudy (Thomas Yang)" }]
+keywords = ["memory", "knowledge-graph", "agent-memory", "investment-research", "sqlite"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = []
+
+[project.scripts]
+qmemory = "qmemory.cli:main"
+
+[tool.setuptools]
+packages = ["qmemory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

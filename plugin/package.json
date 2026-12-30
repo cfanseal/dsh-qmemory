@@ -1,0 +1,18 @@
+{
+  "name": "dsh-plugin-qMemory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "dsh-qMemory 的 DSH 薄壳插件：每轮 user/message → qmemory gate（回想 + 一条规则）；会话首轮 → brief。会话开关沿用 AGENTS.md 的 <!-- qframe:on -->",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

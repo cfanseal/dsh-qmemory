@@ -1,0 +1,12 @@
+# dsh-plugin-qMemory（dsh-qMemory · DSH 薄壳插件）
+#   · user/message → python -m qmemory gate "<本轮问题>" → 注入「回想 + 一条规则」（展示只记 shown，不涨 hits）
+#   · 会话首轮     → python -m qmemory brief（幂等，每会话一次）
+#   · 会话开关     → 该会话 AGENTS.md 里带 `<!-- qframe:on -->` 才启用（与 qFrame 共用同一个开关标记）
+# 安装：python plugin/install.py --profile <profile>（install.py 会把 root / python 改成本机实际路径）
+- insert:
+    - id: qmemory
+      name: dsh-plugin-qMemory
+      config:
+        root: 'D:/Documents/RoboWorkDSH/qMemory'
+        python: 'python'
+        enabled: true

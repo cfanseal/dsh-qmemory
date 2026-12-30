@@ -1,0 +1,10 @@
+{"id": "h01", "query": "市净率处在历史上什么水位才叫便宜", "expect": ["inv.pb_percentile"]}
+{"id": "h02", "query": "不同行业之间怎么横向比较，有哪几个维度", "expect": ["inv.three_lens"]}
+{"id": "h03", "query": "产能集中释放为什么会让价格往下走", "expect": ["inv.capex_cycle"]}
+{"id": "h04", "query": "怎么安排复习最省时间又记得牢", "expect": ["learn.spaced_repetition"]}
+{"id": "h05", "query": "写文章应该先想读者要问什么吗", "expect": ["create.reader_question"]}
+{"id": "h06", "query": "一条观点怎么改造成可以被检验的命题", "expect": ["mem.falsified_by"]}
+{"id": "h07", "query": "为什么合上书以后觉得自己什么都想不起来", "expect": ["learn.active_recall", "learn.illusion_competence"]}
+{"id": "h08", "query": "怎样克服写第一版时的焦虑", "expect": ["create.shitty_first_draft"]}
+{"id": "h09", "query": "笔记之间互相链接能长出什么", "expect": ["create.zettelkasten"]}
+{"id": "h10", "query": "知识放久了还能直接拿来用吗", "expect": ["mem.as_of"]}

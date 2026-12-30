@@ -1,0 +1,37 @@
+<!-- qframe:on -->
+<!-- 本项目的**唯一**会话开关：qFrame / dsh-plugin-qMemory 都认这一行；插件名换了也只改这里一处。 -->
+<!-- 删掉这行 → 本项目的会话收不到「回想 + 规则」注入（qmemory CLI 仍可手动用）。 -->
+
+# AGENTS · dsh-qMemory
+
+本项目 = 一个「项目内记忆星图」。**知识真源只有一个**：`.qmemory/qmemory.db`（SQLite）；
+`memory/` 目录只是 `qmemory export` 出来的**可观察视图**，可随时重建。
+
+## 记忆怎么用（4 条）
+
+- 查：`qmemory search "<问题>"` —— 只记 shown（展示），不涨 hits
+- 写：`qmemory add "<claim>" --trigger "词1|词2" --as-of YYYY-MM-DD --falsified-by "<什么证据会证伪它>"`
+- 用：`qmemory use <key> --outcome accepted` 或 `--outcome rejected`（采用 ≠ 展示）
+- 验：`qmemory verify`（到期断言）· `qmemory stat`（量化）· `qmemory audit`（审计）
+
+## 四条纪律
+
+1. 写知识**必填** `as_of` + `falsified_by`（逃生阀 `--no-falsified` 会留痕 `escape=1`）
+2. **展示 ≠ 采用**：search 只加 shown；真用过才 `use`
+3. 判断错了别删：`qmemory revise <key> --new-claim "…"`（旧版 `superseded`，亮度 ×0.3）
+4. 到期断言要判：`qmemory assert judge <id> true|false`；判 false → 节点 `verdict=falsified`
+
+## 入口
+
+| 想干什么 | 命令 |
+|---|---|
+| 写一条判断 | `qmemory add "…" --trigger "…" --as-of … --falsified-by "…"` |
+| 回忆 | `qmemory search "…"` ／ `qmemory gate "…"` |
+| 连边 | `qmemory link A B --rel supports --strength 3` |
+| 修订 | `qmemory revise K --new-claim "…" --note "…"` |
+| 验证 | `qmemory assert add "…" --due YYYY-MM-DD --key K` → `qmemory verify` |
+| 量化 | `qmemory stat` ｜ `qmemory bench` |
+| 审计 | `qmemory audit` ｜ `qmemory audit list` ｜ `qmemory audit waive <fid>` |
+| 观察 | `qmemory export --dir memory` ｜ `qmemory ui -o ui/index.html` |
+
+（细节全在 `README.md` 与 `docs/DESIGN.md`。）
