@@ -788,37 +788,78 @@ class Store:
         return self.finding_get(fid)  # type: ignore[return-value]
 
     # ── sources（来源）──────────────────────────────────────
-    def source_add(self, *, title: str, kind: str = "note", publisher: str = "",
-                   url: str = "", published_at: str | None = None, grade: str = "C",
-                   tags="", content: str = "") -> tuple[int, bool]:
-        """幂等写来源；返回 (id, 是否新建)。来源是原文级证据的锚点，不自动成为判断。"""
+    def source_add(self, *, title: str, kind: str | None = None,
+                   publisher: str | None = None, url: str | None = None,
+                   published_at: str | None = None, grade: str | None = None,
+                   tags=None, content: str | None = None) -> tuple[int, bool]:
+        """幂等写来源；返回 (id, 是否新建)。
+
+        QM-78 自然键：有 URL 用 URL；无 URL 用 title|publisher|published_at。
+        同键再次写入时只更新显式给出的可变字段（kind/publisher/grade/tags/content 等），
+        省略的字段保留旧值；id 不变。新建时未给的字段用默认值。
+        """
         title = str(title or "").strip()
         if not title:
             raise ValueError("source title 不能为空")
-        if kind not in SOURCE_KINDS:
+        if kind is not None and kind not in SOURCE_KINDS:
             raise ValueError("source kind 必须是 %s，收到 %r" % (SOURCE_KINDS, kind))
-        if grade not in SOURCE_GRADES:
+        if grade is not None and grade not in SOURCE_GRADES:
             raise ValueError("source grade 必须是 %s，收到 %r" % (SOURCE_GRADES, grade))
-        if published_at:
+        published_s: str | None = None
+        if published_at is not None and str(published_at).strip():
             d = to_date(published_at)
             if d is None:
                 raise ValueError("published_at 必须是 YYYY-MM-DD，收到 %r" % (published_at,))
-            published_at = d.isoformat()
-        tags_s = ",".join(tags) if isinstance(tags, (list, tuple)) else str(tags or "")
-        fp = sha1_short("|".join([
-            kind, title, str(publisher or ""), str(url or ""), str(published_at or ""),
-            grade, tags_s, str(content or ""),
-        ]), 20)
-        old = self.conn.execute("SELECT id FROM sources WHERE fp=?", (fp,)).fetchone()
+            published_s = d.isoformat()
+        tags_s = ""
+        if tags is not None:
+            tags_s = ",".join(tags) if isinstance(tags, (list, tuple)) else str(tags)
+        content_s = str(content or "")
+        url_s = str(url or "").strip()
+        publisher_s = str(publisher or "").strip()
+        if url_s:
+            old = self.conn.execute(
+                "SELECT id FROM sources WHERE url=? ORDER BY id LIMIT 1", (url_s,)).fetchone()
+        else:
+            old = self.conn.execute(
+                "SELECT id FROM sources WHERE url='' AND title=? AND publisher=?"
+                " AND COALESCE(published_at,'')=COALESCE(?, '') ORDER BY id LIMIT 1",
+                (title, publisher_s, published_s)).fetchone()
         if old is not None:
-            return int(old["id"]), False
+            sid = int(old["id"])
+            now = now_iso()
+            sets: list[str] = ["title=?", "updated_at=?"]
+            args: list[Any] = [title, now]
+            for col, val in (
+                ("kind", kind),
+                ("publisher", publisher_s if publisher is not None else None),
+                ("url", url_s if url is not None else None),
+                ("grade", grade), ("tags", tags_s if tags is not None else None),
+                ("content", content_s if content is not None else None),
+            ):
+                if val is not None:
+                    sets.append("%s=?" % col)
+                    args.append(val)
+            if published_at is not None:
+                # 显式传空串表示清空日期；省略才表示保留。
+                sets.append("published_at=?")
+                args.append(published_s)
+            args.append(sid)
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE sources SET %s WHERE id=?" % ", ".join(sets), args)
+            return sid, False
+        # fp 也用自然键，而不是把 grade/tags/content 等可变字段晒进去。
+        fp = sha1_short(("url|" + url_s) if url_s else "|".join([
+            "title", title, publisher_s, str(published_s or ""),
+        ]), 20)
         now = now_iso()
         with self.conn:
             cur = self.conn.execute(
                 "INSERT INTO sources(fp, kind, title, publisher, url, published_at, ingested_at,"
                 " grade, tags, content, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (fp, kind, title, str(publisher or ""), str(url or ""), published_at, now,
-                 grade, tags_s, str(content or ""), now, now),
+                (fp, kind or "note", title, publisher_s, url_s, published_s, now,
+                 grade or "C", tags_s, content_s, now, now),
             )
         return int(cur.lastrowid or 0), True
 
@@ -853,16 +894,18 @@ class Store:
 
     # ── evidence（原文证据 → 判断）───────────────────────────
     def evidence_add(self, node_key: str, source_id: int, *, stance: str = "supports",
-                     quote: str = "", locator: str = "", weight: float = 1.0,
-                     note: str = "") -> tuple[int, bool]:
+                     quote: str = "", locator: str | None = None,
+                     weight: float | None = None, note: str | None = None) -> tuple[int, bool]:
         if stance not in EVIDENCE_STANCES:
             raise ValueError("stance 必须是 %s，收到 %r" % (EVIDENCE_STANCES, stance))
-        try:
-            weight = float(weight)
-        except (TypeError, ValueError):
-            raise ValueError("weight 必须是 0..1 的数字")
-        if not (0.0 <= weight <= 1.0):
-            raise ValueError("weight 必须在 0..1，收到 %r" % weight)
+        weight_v = 1.0
+        if weight is not None:
+            try:
+                weight_v = float(weight)
+            except (TypeError, ValueError):
+                raise ValueError("weight 必须是 0..1 的数字")
+            if not (0.0 <= weight_v <= 1.0):
+                raise ValueError("weight 必须在 0..1，收到 %r" % weight)
         node_key = str(node_key or "").strip()
         if not node_key:
             raise ValueError("node_key 不能为空")
@@ -871,20 +914,41 @@ class Store:
         if self.source_get(int(source_id)) is None:
             raise KeyError("来源不存在：%s" % source_id)
         quote = str(quote or "")
-        locator = str(locator or "")
+        locator_s = str(locator or "")
+        note_s = str(note or "")
+        # QM-78 自然键：判断 + 来源 + 立场 + 原文引用；locator/weight/note 是可变字段。
         fp = sha1_short("|".join([
-            node_key, str(int(source_id)), stance, quote, locator,
+            node_key, str(int(source_id)), stance, quote,
         ]), 20)
-        old = self.conn.execute("SELECT id FROM evidence WHERE fp=?", (fp,)).fetchone()
+        old = self.conn.execute(
+            "SELECT id FROM evidence WHERE node_key=? AND source_id=? AND stance=? AND quote=?"
+            " ORDER BY id LIMIT 1",
+            (node_key, int(source_id), stance, quote)).fetchone()
         if old is not None:
-            return int(old["id"]), False
+            eid = int(old["id"])
+            sets: list[str] = []
+            args: list[Any] = []
+            if locator is not None:
+                sets.append("locator=?")
+                args.append(locator_s)
+            if weight is not None:
+                sets.append("weight=?")
+                args.append(weight_v)
+            if note is not None:
+                sets.append("note=?")
+                args.append(note_s)
+            if sets:
+                args.append(eid)
+                with self.conn:
+                    self.conn.execute(
+                        "UPDATE evidence SET %s WHERE id=?" % ", ".join(sets), args)
+            return eid, False
         now = now_iso()
         with self.conn:
             cur = self.conn.execute(
                 "INSERT INTO evidence(fp, node_key, source_id, stance, quote, locator, weight,"
                 " note, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                (fp, node_key, int(source_id), stance, quote, locator, weight,
-                 str(note or ""), now),
+                (fp, node_key, int(source_id), stance, quote, locator_s, weight_v, note_s, now),
             )
         return int(cur.lastrowid or 0), True
 

@@ -2,9 +2,9 @@
 
 | 项 | 值 |
 |---|---|
-| 状态 | IN PROGRESS · 0.10.0 首块已落地 |
+| 状态 | IN PROGRESS · 0.10.1 证据层 + R12 修复已落地 |
 | 方向 | 证据 → 判断 → 复核 → 结果；不做通用平台和自动交易 |
-| 日期 | 2026-12-31 |
+| 日期 | 2027-01-01 |
 
 ## 1. 为什么是窄门
 
@@ -27,7 +27,14 @@
   - `grade ∈ {A, B, C, D}`：A 公告/原始数据 > B 研报/权威 > C 媒体 > D 传闻
 - `evidence`：id, fp, node_key, source_id, stance, quote, locator, weight, note, created_at。
   - `stance ∈ {supports, contradicts, context}`
-  - `node_key` 必须是已存在的节点；来源必须存在；fp 去重。
+  - `node_key` 必须是已存在的节点；来源必须存在。
+
+**幂等键（0.10.1 / QM-78）**
+
+- source：有 URL 用 `URL`；无 URL 用 `title|publisher|published_at`。同键再次写入保留 id，
+  只更新显式给出的可变字段（kind/publisher/grade/tags/content 等）；省略的字段保留旧值。
+- evidence：`node_key|source_id|stance|quote`。同键再次写入保留 id，`locator/weight/note`
+  只有显式给出才更新；换 locator 或只改 weight 不再新增/静默忽略。
 
 旧库打开时先备份，再通过 `CREATE TABLE IF NOT EXISTS` 迁移到 v5。
 
@@ -60,6 +67,8 @@ qmemory report --key KEY --format md  # 含来源/证据全文
 ```
 
 - 来源/证据均幂等；
+- source 的 id 以 URL（或 title/publisher/published_at）为自然键；evidence 以
+  node/source/stance/quote 为自然键；补录时省略的可变字段不会清空旧值；
 - evidence 可用 `source_id`、`source_url` 或 `source_title` 定位来源；
 - 错误按行收集，不中断整批；
 - **不自动建判断、不改 verdict**。
@@ -71,3 +80,14 @@ qmemory report --key KEY --format md  # 含来源/证据全文
 - 还没有持仓/收益/post-mortem 表；
 - 还没有来源可靠性审计规则；
 - 还没有 DSH 工具用于写 sources/evidence（本轮可用 CLI/ingest，get/report 已能读）。
+
+## 6. 0.10.1 R12 修复
+
+- **QM-76**：`reopen` 不带 `--assert` 时，该节点所有 `status='false'` 断言回 `pending`，
+  `judged_at` 清空；既有 review 历史不动。带 `--assert` 的行为不变。
+- **QM-77**：`delete` 落库的 `archive_reason` 默认 `deleted`，带原因时为 `deleted: <reason>`；
+  `archive` 的 reason 保持原样，两者可区分。`restore` 仍清空归档/删除留痕。
+- **QM-78**：source/evidence 自然键 + 可变字段部分 upsert（见上）。
+- **QM-79**：`export --dir memory` 在节点 md 增加 `## 证据` 段，并写
+  `sources.jsonl` / `evidence.jsonl`；`import --dir memory` 先回灌节点，再按旧 id 映射
+  恢复 sources/evidence。旧导出没有 sidecar 时行为不变。

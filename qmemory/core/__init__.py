@@ -11,4 +11,4 @@
 依赖方向只允许「上层 → 下层」（见 docs/STRUCTURE.md）。
 """
 
-__version__ = "0.10.0"
+__version__ = "0.10.1"

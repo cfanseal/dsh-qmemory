@@ -508,7 +508,7 @@ def cmd_export(args) -> int:
     st = _open(args)
     r = export.export_markdown(st, args.dir, today=args.today)
     st.close()
-    print("✅ 已导出 %(nodes)d 个节点 → %(dir)s" % r)
+    print("✅ 已导出 %(nodes)d 个节点、%(sources)d 个来源、%(evidence)d 条证据 → %(dir)s" % r)
     print("   索引：%(index)s" % r)
     return 0
 
@@ -517,7 +517,9 @@ def cmd_import(args) -> int:
     st = _open(args)
     r = export.import_markdown(st, args.dir)
     st.close()
-    print("✅ 回灌：新增 %(added)d ｜ 更新 %(updated)d ｜ 跳过 %(skipped)d（%(dir)s）" % r)
+    print("✅ 回灌：节点 +%(added)d / ~%(updated)d / 跳过 %(skipped)d ｜ "
+          "来源 +%(sources_created)d / 已有 %(sources_existing)d ｜ "
+          "证据 +%(evidence_created)d / 已有 %(evidence_existing)d（%(dir)s）" % r)
     return 0
 
 
@@ -1076,21 +1078,22 @@ def cmd_source(args) -> int:
     st = _open(args)
     try:
         if getattr(args, "source_cmd", None) == "add":
-            content = args.content or ""
+            content = args.content
             if args.file:
                 content = Path(args.file).read_text(encoding="utf-8")
             sid, created = st.source_add(
                 title=args.title, kind=args.kind, publisher=args.publisher,
                 url=args.url, published_at=args.published_at, grade=args.grade,
                 tags=args.tags, content=content)
+            src = st.source_get(sid)
             trail.append(st.path, "source.add", id=sid, title=args.title,
-                         kind=args.kind)
+                         kind=(src or {}).get("kind"))
             if args.json:
-                _json_ok({"id": sid, "created": created, "source": st.source_get(sid)})
+                _json_ok({"id": sid, "created": created, "source": src})
             else:
                 print("%s source #%s：%s（kind=%s · grade=%s）" % (
                     "✅ 新增" if created else "已有", sid, args.title,
-                    args.kind, args.grade))
+                    (src or {}).get("kind"), (src or {}).get("grade")))
             return 0
         rows = st.source_list(kind=getattr(args, "kind", None),
                               grade=getattr(args, "grade", None),
@@ -1477,13 +1480,13 @@ def build_parser() -> argparse.ArgumentParser:
     ssub = sp.add_subparsers(dest="source_cmd", required=True)
     s1 = ssub.add_parser("add", parents=[common])
     s1.add_argument("--title", required=True)
-    s1.add_argument("--kind", choices=list(SOURCE_KINDS), default="note")
-    s1.add_argument("--publisher", default="")
-    s1.add_argument("--url", default="")
+    s1.add_argument("--kind", choices=list(SOURCE_KINDS), default=None)
+    s1.add_argument("--publisher", default=None)
+    s1.add_argument("--url", default=None)
     s1.add_argument("--published-at", default=None)
-    s1.add_argument("--grade", choices=list(SOURCE_GRADES), default="C")
-    s1.add_argument("--tags", default="")
-    s1.add_argument("--content", default="")
+    s1.add_argument("--grade", choices=list(SOURCE_GRADES), default=None)
+    s1.add_argument("--tags", default=None)
+    s1.add_argument("--content", default=None)
     s1.add_argument("--file", default=None)
     s1.add_argument("--json", action="store_true")
     s2 = ssub.add_parser("list", parents=[common])
@@ -1500,9 +1503,9 @@ def build_parser() -> argparse.ArgumentParser:
     e1.add_argument("--source", type=int, required=True)
     e1.add_argument("--stance", choices=list(EVIDENCE_STANCES), default="supports")
     e1.add_argument("--quote", default="")
-    e1.add_argument("--locator", default="")
-    e1.add_argument("--weight", type=float, default=1.0)
-    e1.add_argument("--note", default="")
+    e1.add_argument("--locator", default=None)
+    e1.add_argument("--weight", type=float, default=None)
+    e1.add_argument("--note", default=None)
     e1.add_argument("--json", action="store_true")
     e2 = esub.add_parser("list", parents=[common])
     e2.add_argument("--node", default=None)

@@ -63,7 +63,7 @@ qMemory/
 | 星图 | `graph.py` | 只读 store：亮度 / 边权 / 星等 / 星座 / star_map |
 | 回路 | `recall.py` · `embeddings.py` · `feedback.py` · `revise.py` · `verify.py` · `emerge.py` · `review.py` · `impact.py` · `archive.py` | 读写 store；review 是 verdict 唯一入口，impact 管 forward 传播与收口，archive 管保留/软删除，embeddings 管外部向量接口 |
 | 量化 | `score.py` · `audit.py` · `bench.py` · `calibration.py` | 读 store + 回路 |
-| 观察/接口 | `export.py` · `ui.py` · `ledger_ui.py` · `gate.py` · `views.py` · `scopes.py` · `jobs.py` · `admin.py` · `trail.py` · `report.py` · `mcp.py` · `bundle.py` · `sync.py` · `ingest.py` | 读 store / 量化：导出、星图 HTML、完整台账页、多域路由、注入文本、上下文视图/预算、本地管理台、审计台账、判断台账报告、MCP 协议、便携备份、在线同步、批量摄取 |
+| 观察/接口 | `export.py` · `ui.py` · `ledger_ui.py` · `gate.py` · `views.py` · `scopes.py` · `jobs.py` · `admin.py` · `trail.py` · `report.py` · `mcp.py` · `bundle.py` · `sync.py` · `ingest.py` | 读 store / 量化：导出（0.10.1 含证据段与 sources/evidence sidecar）、星图 HTML、完整台账页、多域路由、注入文本、上下文视图/预算、本地管理台、审计台账、判断台账报告、MCP 协议、便携备份、在线同步、批量摄取 |
 | 入口 | `cli.py` | 只做组装，不写业务规则；`ROOT` 向上三级 = 项目根 |
 
 **命名约定**

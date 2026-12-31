@@ -412,7 +412,7 @@ test("A7：tools 注册、写工具 Host 侧审批、异步执行不改 DB 除�
       key: newKey, reason: "工具删除",
     }, exec);
     assert.equal(del.ok, true, JSON.stringify(del));
-    assert.equal(del.data.archive_reason, "工具删除");
+    assert.equal(del.data.archive_reason, "deleted: 工具删除");
   } finally {
     if (old === undefined) delete process.env.PYTHONPATH;
     else process.env.PYTHONPATH = old;

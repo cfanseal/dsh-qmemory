@@ -209,6 +209,7 @@ def apply_review(store, key: str, decision: str, *, evidence: str = "",
 
     created_impacts: list[dict] = []
     closed_impacts = 0
+    reopened_asserts = 0
     # 事务内：任何校验失败都完整回滚。
     with store.transaction():
         node = store.node_get(key)
@@ -309,7 +310,15 @@ def apply_review(store, key: str, decision: str, *, evidence: str = "",
                 store.conn.execute(
                     "UPDATE asserts SET status='pending', note=?, judged_at=NULL WHERE id=?",
                     (note, aid))
+                reopened_asserts = 1
             # inconclusive / deferred 保持 pending，不动断言与原始 due
+        elif decision == "reopen":
+            # QM-76：不带 assert_id 的 reopen 也要把该节点已判 false 的断言拉回
+            # pending；否则节点回到 pending，但这些断言永远不会再进到期队列。
+            cur = store.conn.execute(
+                "UPDATE asserts SET status='pending', note=?, judged_at=NULL"
+                " WHERE key=? AND status='false'", (note, key))
+            reopened_asserts = int(cur.rowcount or 0)
 
         if decision == "falsified":
             created_impacts = impact.propagate(
@@ -342,6 +351,7 @@ def apply_review(store, key: str, decision: str, *, evidence: str = "",
         "verdict": next_verdict,
         "impacts": _add_impact_summary(created_impacts),
         "impacts_closed": closed_impacts,
+        "asserts_reopened": reopened_asserts,
         "duplicate": False,
         "due_for_queue": effective_due(store, assertion) if assertion is not None else due_after,
     }

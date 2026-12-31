@@ -72,6 +72,96 @@ class TestSourcesEvidence(StoreCase):
         with self.assertRaises(ValueError):
             self.store.evidence_add("a", sid, weight=1.5)
 
+    def test_source_natural_key_upserts(self):
+        # 有 URL：同 URL 第二次即使 title/grade/content 都变了，也还是同一条 source。
+        sid, created = self.store.source_add(
+            title="2025 年报", kind="filing", publisher="公司公告", grade="A",
+            url="https://example.com/2025.pdf", published_at="2025-03-31",
+            tags="公司,年报", content="初版正文")
+        self.assertTrue(created)
+        sid2, created2 = self.store.source_add(
+            title="2025 年报（更正）", kind="news", publisher="更正发布方", grade="B",
+            url="https://example.com/2025.pdf", published_at="2025-03-31",
+            tags="公司", content="更正后的正文")
+        self.assertEqual(sid, sid2)
+        self.assertFalse(created2)
+        row = self.store.source_get(sid)
+        self.assertEqual(row["title"], "2025 年报（更正）")
+        self.assertEqual(row["kind"], "news")
+        self.assertEqual(row["publisher"], "更正发布方")
+        self.assertEqual(row["grade"], "B")
+        self.assertEqual(row["tags"], "公司")
+        self.assertEqual(row["content"], "更正后的正文")
+        self.assertEqual(self.store.counts()["sources"], 1)
+        # 补录时省略 publisher/published_at/grade/tags/content，不丢旧值；
+        # 再显式传 content="" 才清空该字段。
+        sid3, created3 = self.store.source_add(
+            title="2025 年报（更正）", kind="news", url="https://example.com/2025.pdf")
+        self.assertEqual(sid, sid3)
+        self.assertFalse(created3)
+        row = self.store.source_get(sid)
+        self.assertEqual(row["publisher"], "更正发布方")
+        self.assertEqual(row["published_at"], "2025-03-31")
+        self.assertEqual(row["grade"], "B")
+        self.assertEqual(row["tags"], "公司")
+        self.assertEqual(row["content"], "更正后的正文")
+        self.store.source_add(title="2025 年报（更正）", url="https://example.com/2025.pdf",
+                              content="")
+        self.assertEqual(self.store.source_get(sid)["content"], "")
+
+        # 无 URL：title|publisher|published_at 是自然键；内容可变，日期变则新条。
+        a, _ = self.store.source_add(
+            title="读书笔记", publisher="张三", published_at="2026-01-01", content="v1")
+        b, created_b = self.store.source_add(
+            title="读书笔记", publisher="张三", published_at="2026-01-01", content="v2")
+        self.assertEqual(a, b)
+        self.assertFalse(created_b)
+        self.assertEqual(self.store.source_get(a)["content"], "v2")
+        c, created_c = self.store.source_add(
+            title="读书笔记", publisher="张三", published_at="2026-01-02", content="v1")
+        self.assertTrue(created_c)
+        self.assertNotEqual(a, c)
+        self.assertEqual(self.store.counts()["sources"], 3)
+
+    def test_evidence_natural_key_upserts_locator_weight_note(self):
+        self.add("a", "A 判断")
+        sid, _ = self.store.source_add(title="公告", kind="filing", grade="A")
+        eid, created = self.store.evidence_add(
+            "a", sid, stance="supports", quote="同一句原文",
+            locator="p.1", weight=0.8, note="初版")
+        self.assertTrue(created)
+        # 同 node/source/stance/quote：locator/weight/note 更新，不新增行。
+        eid2, created2 = self.store.evidence_add(
+            "a", sid, stance="supports", quote="同一句原文",
+            locator="p.2", weight=0.3, note="复核后调整")
+        self.assertEqual(eid, eid2)
+        self.assertFalse(created2)
+        row = self.store.evidence_get(eid)
+        self.assertEqual(row["locator"], "p.2")
+        self.assertAlmostEqual(row["weight"], 0.3)
+        self.assertEqual(row["note"], "复核后调整")
+        self.assertEqual(self.store.counts()["evidence"], 1)
+        # 省略 locator/weight/note 时保留旧值，不重置为默认。
+        eid3, created3 = self.store.evidence_add(
+            "a", sid, stance="supports", quote="同一句原文")
+        self.assertEqual(eid, eid3)
+        self.assertFalse(created3)
+        row = self.store.evidence_get(eid)
+        self.assertEqual(row["locator"], "p.2")
+        self.assertAlmostEqual(row["weight"], 0.3)
+        self.assertEqual(row["note"], "复核后调整")
+
+        # 立场或引用变了才是另一条证据。
+        e3, created4 = self.store.evidence_add(
+            "a", sid, stance="contradicts", quote="同一句原文", locator="p.2")
+        e4, created5 = self.store.evidence_add(
+            "a", sid, stance="supports", quote="另一句原文", locator="p.2")
+        self.assertTrue(created4)
+        self.assertTrue(created5)
+        self.assertNotEqual(eid, e3)
+        self.assertNotEqual(eid, e4)
+        self.assertEqual(self.store.counts()["evidence"], 3)
+
     def test_ingest_jsonl(self):
         self.add("a", "A 判断")
         with tempfile.TemporaryDirectory() as d:
@@ -149,11 +239,26 @@ class TestSourcesEvidence(StoreCase):
             run("add", "A 判断", "--key", "a", "--as-of", "2026-12-20",
                 "--falsified-by", "反例")
             out = run("source", "add", "--title", "公告", "--kind", "filing",
-                      "--grade", "A", "--content", "正文", "--json")
+                      "--grade", "A", "--publisher", "公司公告",
+                      "--url", "https://example.com/a", "--content", "正文", "--json")
             sid = json.loads(out)["data"]["id"]
+            # QM-78：同 URL 补录省略 publisher/content 等，不新增行、不丢旧值。
+            out = run("source", "add", "--title", "公告", "--kind", "news",
+                      "--grade", "B", "--url", "https://example.com/a", "--json")
+            dup = json.loads(out)["data"]
+            self.assertFalse(dup["created"])
+            self.assertEqual(dup["id"], sid)
+            self.assertEqual(dup["source"]["publisher"], "公司公告")
+            self.assertEqual(dup["source"]["content"], "正文")
+            out = run("evidence", "add", "a", "--source", str(sid),
+                      "--quote", "关键句", "--locator", "p.3", "--weight", "0.8", "--json")
+            self.assertTrue(json.loads(out)["data"]["created"])
             out = run("evidence", "add", "a", "--source", str(sid),
                       "--quote", "关键句", "--json")
-            self.assertTrue(json.loads(out)["data"]["created"])
+            dup = json.loads(out)["data"]
+            self.assertFalse(dup["created"])
+            self.assertEqual(dup["evidence"]["locator"], "p.3")
+            self.assertAlmostEqual(dup["evidence"]["weight"], 0.8)
             out = run("source", "list", "--json")
             self.assertEqual(json.loads(out)["data"][0]["title"], "公告")
             out = run("get", "a", "--full", "--json")

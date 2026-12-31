@@ -220,6 +220,33 @@ class TestReview(StoreCase):
         self.assertFalse(any(x["reason"] in ("falsified", "contradicted") for x in open_rows))
         self.assertGreater(rr2["impacts_closed"], 0)
 
+    def test_reopen_without_assert_resets_false_asserts(self):
+        aid2 = self.store.assert_add("A 的第二条断言", "2026-12-02", key="a")
+        review.apply_review(self.store, "a", "falsified", evidence="反例 1",
+                            assert_id=self.aid)
+        # 直接制造第二条 false 断言，覆盖“同一节点可能有多条 false”的边界。
+        self.store.conn.execute(
+            "UPDATE asserts SET status='false', judged_at=? WHERE id=?",
+            ("2026-12-21 10:00:00", aid2))
+        self.store.conn.commit()
+        self.assertEqual(self.store.assert_get(self.aid)["status"], "false")
+        self.assertEqual(self.store.assert_get(aid2)["status"], "false")
+        before = len(review.review_list(self.store, key="a"))
+
+        # QM-76：不指定 assert，节点回 pending，已判 false 的断言也必须回 pending。
+        rr = review.apply_review(self.store, "a", "reopen", evidence="复核后重开",
+                                 note="不带 assert 的 reopen")
+
+        self.assertEqual(self.store.node_get("a")["verdict"], "pending")
+        self.assertEqual(self.store.assert_get(self.aid)["status"], "pending")
+        self.assertEqual(self.store.assert_get(aid2)["status"], "pending")
+        self.assertIsNone(self.store.assert_get(self.aid)["judged_at"])
+        self.assertIsNone(self.store.assert_get(aid2)["judged_at"])
+        self.assertEqual(rr["asserts_reopened"], 2)
+        # 历史 review 不可变，仍保留；新增一条 reopen 记录。
+        self.assertEqual(len(review.review_list(self.store, key="a")), before + 1)
+        self.assertEqual(review.review_list(self.store, key="a")[0]["decision"], "reopen")
+
     def test_target_review_closes_incoming_and_keeps_on_inconclusive(self):
         self.store.node_put("x", "X 判断", as_of="2026-12-20", falsified_by="反例")
         self.store.edge_add("x", "a", "supports")

@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.10.0</span>
+    <span class="ver">v0.10.1</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
@@ -652,11 +652,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.10.0</strong>：投研/学习证据层——schema v5 <code>sources</code>/<code>evidence</code>、<code>source</code>/<code>evidence</code> CLI、<code>ingest</code> JSONL 批量摄取，report/get/bundle 接入；以及 0.9.5 DSH <code>/qmemory</code> 命令和之前全部台账/同步/接口能力。</p>
+        <p>当前 <strong>v0.10.1</strong>：投研/学习证据层 + R12 修复——schema v5 <code>sources</code>/<code>evidence</code>、自然键/部分 upsert、<code>export/import</code> 证据 sidecar、delete 的 <code>deleted:</code> 标记、无 assert 的 reopen 重置 false 断言；以及 DSH <code>/qmemory</code> 命令和之前全部台账/同步/接口能力。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（232 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
+        <p><code>python -m pytest -q</code>（238 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
       </details>
     </div>
   </section>

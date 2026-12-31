@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-qMemory",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "description": "qMemory 的 DSH 插件：判断台账工具、每轮回想与简报、按 due/impact 显示紧凑记忆条；正常注入气泡仍隐藏，只对带 qMemory:on 开关的项目生效。",
   "type": "module",

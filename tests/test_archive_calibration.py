@@ -113,12 +113,30 @@ class TestArchive(StoreCase):
         self.add("a", "A")
         n = archive.soft_delete(self.store, "a", reason="用户删除")
         self.assertEqual(n["stage"], "retired")
-        self.assertEqual(n["archive_reason"], "用户删除")
+        # QM-77：delete 与 archive 的落库值必须可区分。
+        self.assertEqual(n["archive_reason"], "deleted: 用户删除")
+        self.assertTrue(n["archive_reason"].startswith("deleted:"))
         with self.assertRaises(KeyError):
             archive.archive(self.store, "missing")
         self.add("b", "B")
         with self.assertRaises(ValueError):
             archive.restore(self.store, "b")
+
+    def test_archive_and_delete_are_distinguishable(self):
+        self.add("a", "A")
+        self.add("b", "B")
+        archived = archive.archive(self.store, "a", reason="同样的理由")
+        deleted = archive.soft_delete(self.store, "b", reason="同样的理由")
+        self.assertEqual(archived["archive_reason"], "同样的理由")
+        self.assertEqual(deleted["archive_reason"], "deleted: 同样的理由")
+        self.assertNotEqual(archived["archive_reason"], deleted["archive_reason"])
+        # 默认 delete 仍保持旧测试/兼容期望；restore 清空两种留痕。
+        self.add("c", "C")
+        default_deleted = archive.soft_delete(self.store, "c")
+        self.assertEqual(default_deleted["archive_reason"], "deleted")
+        restored = archive.restore(self.store, "b")
+        self.assertIsNone(restored["archive_reason"])
+        self.assertIsNone(restored["archived_at"])
 
     def test_export_roundtrip_archive_fields(self):
         self.add("a", "A")

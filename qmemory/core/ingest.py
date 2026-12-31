@@ -45,10 +45,10 @@ def import_jsonl(store, path, *, max_errors: int = 50) -> dict:
         try:
             if typ == "source":
                 sid, created = store.source_add(
-                    title=rec.get("title") or "", kind=rec.get("kind") or "note",
-                    publisher=rec.get("publisher") or "", url=rec.get("url") or "",
-                    published_at=rec.get("published_at"), grade=rec.get("grade") or "C",
-                    tags=rec.get("tags") or "", content=rec.get("content") or "")
+                    title=rec.get("title") or "", kind=rec.get("kind"),
+                    publisher=rec.get("publisher"), url=rec.get("url"),
+                    published_at=rec.get("published_at"), grade=rec.get("grade"),
+                    tags=rec.get("tags"), content=rec.get("content"))
                 stats["sources_created" if created else "sources_existing"] += 1
             elif typ == "evidence":
                 node = rec.get("node") or rec.get("node_key") or ""
@@ -61,8 +61,8 @@ def import_jsonl(store, path, *, max_errors: int = 50) -> dict:
                     sid = src["id"]
                 eid, created = store.evidence_add(
                     node, int(sid), stance=rec.get("stance") or "supports",
-                    quote=rec.get("quote") or "", locator=rec.get("locator") or "",
-                    weight=rec.get("weight", 1.0), note=rec.get("note") or "")
+                    quote=rec.get("quote") or "", locator=rec.get("locator"),
+                    weight=rec.get("weight"), note=rec.get("note"))
                 stats["evidence_created" if created else "evidence_existing"] += 1
             else:
                 raise ValueError("unknown record type: %r" % typ)

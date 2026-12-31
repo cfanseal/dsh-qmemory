@@ -146,7 +146,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.2** | 独立会话开关 `<!-- qMemory:on -->` · 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移） | ✅ 已落地 |
 | **0.3** | 多域（profile/shared/project + harness）· 按项目路由 `gate --cwd` · 审计 52 条缺陷修复（相关度下限、edge 不掩种子、rel 0.7…） | ✅ 已落地 |
 | **0.4** | harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon）· `fanout` | ✅ 已落地 |
-| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 232 个单测 | ✅ 已落地 |
+| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 238 个单测 | ✅ 已落地 |
 | **0.6.0** | 可证伪判断台账：schema v3 / review 状态机 / impact 传播 / review queue / report / 9 个 DSH tools / 审批 / 记忆条 | ✅ 已落地 |
 | **0.7.0** | schema v4 归档字段 · 置信度校准/Brier · archive/restore/soft-delete · 完整判断台账页 · ruff/mypy/wheel/CI | ✅ 已落地 |
 | **0.8.0** | MCP stdio 服务（默认只读）· 可移植 bundle（SHA-256）· 平台接口起步 | ✅ 已落地 |
@@ -157,6 +157,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.9.4** | 同步 push 乐观并发：`If-Match`/`If-None-Match` 冲突 409、`--force`；同步游标不入 bundle | ✅ 已落地 |
 | **0.9.5** | DSH 人类命令 `/qmemory queue|report|ledger`；Host `commands` 服务注册、异步子进程 | ✅ 已落地 |
 | **0.10.0** | 投研/学习证据层：schema v5 `sources`/`evidence`、CLI、JSONL 摄取、report/get/bundle 接入 | ✅ 已落地 |
+| **0.10.1** | R12 修复：reopen 无 assert 重置 false 断言；delete 落库带 `deleted:` 标记；source/evidence 自然键部分 upsert；export/import 保留证据层 | ✅ 已落地 |
 | 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · CRDT/冲突合并 | 待做 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。
@@ -177,7 +178,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 0.6 的完整契约、审计响应与 A1–A25 验收见 [`DESIGN_JUDGMENT_LEDGER.md`](DESIGN_JUDGMENT_LEDGER.md)。实现要点：
 
 - **schema v3**：`nodes.confidence`、`edges.direction`（新边 forward，存量 legacy）、`asserts.migrated_from`、`reviews`、`impacts`（`fp=sha1(source|target|reason)`，open 部分唯一）。v2 可写打开时先备份再迁移；只读打开旧库抛 `SchemaUpgradeRequired`。
-- **review 是 verdict 唯一入口**：pending→supported/falsified；falsified→reopen→pending（evidence+note）；`inconclusive/deferred` 只写排期；`void` 只作废断言；superseded/retired 拒绝普通 review。旧 `assert judge` 有 key 的断言转调 review，且 true/false 必须带证据。
+- **review 是 verdict 唯一入口**：pending→supported/falsified；falsified→reopen→pending（evidence+note）；`inconclusive/deferred` 只写排期；`void` 只作废断言；superseded/retired 拒绝普通 review。旧 `assert judge` 有 key 的断言转调 review，且 true/false 必须带证据。0.10.1 起不指定 `--assert` 的 reopen 会把该节点所有 `false` 断言一并恢复为 `pending`（QM-76）。
 - **排期不改原始 due**：`effective_due = max(最新断言级 due_after, 最新节点级 due_after)`，无则 `assert.due`；`review_on_time_rate` 始终用原始 due；stale 隐藏同时检查两层未来排期。
 - **影响传播**：只走 forward 的 supports/applies/migrates 边（默认 2 跳）与 1 跳 contradicts；`falsified` 生成 falsified/contradicted impacts；`revise` 生成 revised impacts；target 被 supported/falsified/void 复核后自动收口；`reopen` 只收口该 source 的 falsified/contradicted。
 - **revise**：默认把旧版本 pending asserts 迁移到新 key（写 `migrated_from`，due 保留）；只有 `--new-proposition` 才置 void；旧 true/false 保留。
@@ -191,7 +192,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 0.7 的目标与验收清单在 [`DESIGN_0.7.md`](DESIGN_0.7.md)（阶段目标 8.6/10）：
 
 - **置信度校准**：`calibration.report` 将 `confidence_after` 与最终 verdict 对齐，输出 Brier/ECE/分桶；无样本为 `None`。`score.METRICS` 增加 `confidence_brier`。
-- **归档/软删除**：schema v4 的 `nodes.archived_at` / `archive_reason`；`archive`、`restore`、`delete` 三个 CLI；归档时 pending asserts 置 void，历史仍可查，不物理删除 reviews/impacts。
+- **归档/软删除**：schema v4 的 `nodes.archived_at` / `archive_reason`；`archive`、`restore`、`delete` 三个 CLI；归档时 pending asserts 置 void，历史仍可查，不物理删除 reviews/impacts。0.10.1 起 delete 的 `archive_reason` 默认 `deleted`，带原因时为 `deleted: <reason>`，与 archive 可区分（QM-77）。
 - **完整判断台账页**：`qmemory ledger -o ledger/index.html` 生成离线单文件；管理台 `/ledger` 实时只读；包含队列、节点、reviews、asserts、impacts、uses、修订链和校准摘要。
 - **工程化**：ruff（高信号规则）、mypy、wheel 构建验证、CI 覆盖；运行时仍零第三方依赖。
 - **仍未解决**：同步/多机和扩展/生态仍是 0.8 的工作；因此 8.6 尚未被审计确认，不能提前宣称。
@@ -231,9 +232,10 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 
 ## 15. 0.10 投研/学习证据层
 
-完整设计见 [`DESIGN_0.10.md`](DESIGN_0.10.md)。0.10.0 首块：
+完整设计见 [`DESIGN_0.10.md`](DESIGN_0.10.md)。0.10.0 首块 + 0.10.1 R12 修复：
 
 - schema v5：`sources`（来源元信息/等级/正文）与 `evidence`（node ↔ source，stance/quote/locator/weight）；
 - `qmemory source add/list`、`qmemory evidence add/list`、`qmemory ingest FILE.jsonl`；
 - report / ledger UI / `get --full` / MCP get 展示来源与证据；bundle 包含两表；
+- 0.10.1：source / evidence 自然键 + 可变字段部分 upsert；export 节点 md 增加 `## 证据`，并写 `sources.jsonl` / `evidence.jsonl`，import 映射旧 source id 恢复两表（QM-78/QM-79）；
 - **不自动改 verdict，不自动生成 lead**；documents/chunks/embeddings、lead engine、outcome/post-mortem 留到下一阶段。

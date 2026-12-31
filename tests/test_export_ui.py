@@ -79,6 +79,63 @@ class TestExport(StoreCase):
         with self.assertRaises(FileNotFoundError):
             export.import_markdown(self.store, Path(self.tmp.name) / "nope")
 
+    def test_export_import_sources_evidence_roundtrip(self):
+        sid, _ = self.store.source_add(
+            title="2025 年报", kind="filing", publisher="公司公告", grade="A",
+            url="https://example.com/2025.pdf", published_at="2025-03-31",
+            content="年报正文")
+        self.store.evidence_add(
+            "inv.pb", sid, stance="supports", quote="PB 分位处于历史低位",
+            locator="p.12", weight=0.8, note="估值章节")
+        out = Path(self.tmp.name) / "memory"
+        r = export.export_markdown(self.store, out, today=TODAY)
+        self.assertEqual(r["sources"], 1)
+        self.assertEqual(r["evidence"], 1)
+        self.assertTrue((out / "sources.jsonl").exists())
+        self.assertTrue((out / "evidence.jsonl").exists())
+        md = next(out.glob("inv.pb-*.md")).read_text(encoding="utf-8")
+        self.assertIn("## 证据", md)
+        self.assertIn("2025 年报", md)
+        self.assertIn("PB 分位处于历史低位", md)
+        parsed = export.parse_markdown(md)
+        self.assertEqual(parsed["claim"], "PB 分位刻画估值位置")
+        self.assertEqual(parsed["body"], "正文第一行\n正文第二行")
+        self.assertNotIn("PB 分位处于历史低位", next(out.glob("learn.ar-*.md")).read_text(
+            encoding="utf-8"))
+
+        st2 = Store(":memory:")
+        self.addCleanup(st2.close)
+        r2 = export.import_markdown(st2, out)
+        self.assertEqual(r2["sources_created"], 1)
+        self.assertEqual(r2["evidence_created"], 1)
+        rows = st2.evidence_list(node_key="inv.pb")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["source_title"], "2025 年报")
+        self.assertEqual(rows[0]["quote"], "PB 分位处于历史低位")
+        self.assertEqual(rows[0]["locator"], "p.12")
+        self.assertAlmostEqual(rows[0]["weight"], 0.8)
+        self.assertEqual(rows[0]["source_grade"], "A")
+        self.assertEqual(rows[0]["source_url"], "https://example.com/2025.pdf")
+        self.assertEqual(st2.source_list()[0]["content"], "年报正文")
+        # 再导一次：节点与证据层都保持幂等。
+        r3 = export.import_markdown(st2, out)
+        self.assertEqual(r3["sources_created"], 0)
+        self.assertEqual(r3["sources_existing"], 1)
+        self.assertEqual(r3["evidence_created"], 0)
+        self.assertEqual(r3["evidence_existing"], 1)
+
+    def test_import_old_export_without_sidecars(self):
+        out = Path(self.tmp.name) / "memory"
+        export.export_markdown(self.store, out, today=TODAY)
+        (out / "sources.jsonl").unlink()
+        (out / "evidence.jsonl").unlink()
+        st2 = Store(":memory:")
+        self.addCleanup(st2.close)
+        r = export.import_markdown(st2, out)
+        self.assertEqual(r["added"], 2)
+        self.assertEqual(r["sources_created"], 0)
+        self.assertEqual(r["evidence_created"], 0)
+
 
 class TestUi(StoreCase):
     def test_render_html_embeds_data(self):

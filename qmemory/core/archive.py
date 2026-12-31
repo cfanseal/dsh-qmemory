@@ -4,7 +4,8 @@
 - archive：节点 stage=retired，写 archived_at/archive_reason；挂在该 key 的 pending 断言
   一并置 void（保留历史），台账/报告仍可检索。
 - restore：只恢复 retired 节点到 active；已作废的断言不复活。
-- delete：带留痕的软删除（archive_reason='deleted'），不物理删除 reviews/impacts/asserts。
+- delete：带留痕的软删除；archive_reason 固定为 'deleted' 或 'deleted: <reason>'，
+  与普通归档可区分（QM-77）；不物理删除 reviews/impacts/asserts。
 """
 from __future__ import annotations
 
@@ -22,7 +23,13 @@ def archive(store, key: str, reason: str = "", *, as_delete: bool = False) -> di
     key = str(key).strip()
     if not key:
         raise ValueError("key 不能为空")
-    reason = (reason or "").strip() or ("deleted" if as_delete else "archived")
+    reason = (reason or "").strip()
+    if as_delete:
+        # QM-77：只改默认值不够；用户自定义 reason 时也要在落库值上保留 delete 标记。
+        reason = "deleted" if not reason else (
+            reason if reason.startswith("deleted:") else "deleted: " + reason)
+    else:
+        reason = reason or "archived"
     now = now_iso()
     with store.transaction():
         _node(store, key)

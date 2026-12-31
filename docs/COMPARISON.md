@@ -23,7 +23,7 @@
 | 12 扩展/生态 | 9 | 4 | **不做** 多 Provider SDK（边界） |
 | 13 可观测 | 9 | 8.5 | `qmemory ui` 静态星图（亮度/边色/点击看证据链）+ `qmemory stat` |
 | 14 安全/权限 | 8 | 6 | 本地单机单文件，边界内不做授权模型 |
-| 15 工程化 | 9 | 8 | 232 个单测 · 可复跑 bench · 确定性 fid · 幂等扫描 |
+| 15 工程化 | 9 | 8 | 238 个单测 · 可复跑 bench · 确定性 fid · 幂等扫描 |
 | 16 简单/成本 | 5 | 8 | 一个 SQLite + 0 第三方依赖 + 单文件包 |
 
 **打法**：不跟它拼 1/2/3/11/12（抽象 / 分层 / 预算 / 同步 / 生态）—— 这 5 维让给它；
@@ -47,8 +47,8 @@
 | 工具/自动化 | 记忆工具、摘要/去重、后台复盘、技能自进化与回测 | CLI + `qmemory serve` 管理台；没有注册 DSH 记忆工具、自动采集或技能复盘 |
 | 验证/治理 | 记忆写入、修订、技能回测；没有以“可证伪”为核心的节点级闭环 | 必填 `as_of` + `falsified_by`、verdict、复核状态机与 reopen、到期断言、forward 影响传播与人工收口、revise/supersedes、shown≠use、12 指标 + Brier 校准、归档/软删除、审计报告 |
 | 扩展/同步 | 8 个 Provider、策略组合、Git 同步/核对、ZIP 备份、技能市场、SDK | 边界内不做同步/多 Provider；单一 SQLite、零第三方运行时依赖 |
-| 分发/成熟度 | npm 1.0.12、插件市场、完整 UI、团队与发布节奏 | 本地 link 安装、单作者、版本 0.10.0；判断台账、DSH tools/审批/命令、完整台账页、MCP/bundle/同步+TLS/冲突检测/embedding provider/上下文 View、sources/evidence |
-| 工程证据 | 公开仓库有 `verify`、类型检查、单测与 e2e 验证脚本；npm 包 97 文件、2.85MB（未压缩） | 232 Python 测试 + 17 JS 测试；bench 36 题 recall@1/3 100%，hard 10 题 recall@1 90% / recall@3 100% / MRR 0.950（自带回归集） |
+| 分发/成熟度 | npm 1.0.12、插件市场、完整 UI、团队与发布节奏 | 本地 link 安装、单作者、版本 0.10.1；判断台账、DSH tools/审批/命令、完整台账页、MCP/bundle/同步+TLS/冲突检测/embedding provider/上下文 View、sources/evidence、自然键 upsert、export/import 证据层 |
+| 工程证据 | 公开仓库有 `verify`、类型检查、单测与 e2e 验证脚本；npm 包 97 文件、2.85MB（未压缩） | 238 Python 测试 + 17 JS 测试；bench 36 题 recall@1/3 100%，hard 10 题 recall@1 90% / recall@3 100% / MRR 0.950（自带回归集） |
 | 最适合 | 想让 DSH 原生拥有分层、可见、可扩展、可同步记忆的用户 | 做研究/学习/投研笔记，要求结论可证伪、可修订、可审计、可量化的人 |
 
 **结论**：作为通用的 DSH 记忆平台，dsh-mnemon 1.0.12 明显更完整；它在可见性、按需检索、扩展生态、同步和产品化上领先，不应拿旧审计稿的低分自嗨。qMemory 的差异点是
