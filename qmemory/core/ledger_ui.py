@@ -74,6 +74,16 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
         r.get("key"), r.get("stage"), r.get("verdict"), r.get("confidence"),
         r.get("supersedes"), r.get("superseded_by"), r.get("claim"),
     ] for r in rep["revisions"]]
+    source_rows = [[
+        s.get("id"), s.get("grade"), s.get("kind"), s.get("title"), s.get("publisher"),
+        s.get("published_at"), s.get("url"), s.get("tags"),
+        (s.get("content") or "")[:1000],
+    ] for s in rep.get("sources") or []]
+    evidence_rows = [[
+        e.get("id"), e.get("node_key"), e.get("source_id"), e.get("source_title"),
+        e.get("stance"), e.get("weight"), e.get("locator"), e.get("quote"),
+        e.get("note"), e.get("created_at"),
+    ] for e in rep.get("evidence") or []]
     open_rows = [[
         i.get("id"), i.get("source_key"), i.get("target_key"), i.get("reason"),
         i.get("depth"), _path(i.get("path")), i.get("source_ref"), i.get("created_at"),
@@ -95,6 +105,7 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
     cards = [
         ("节点", rep["counts"]["nodes"]), ("复核", rep["counts"]["reviews"]),
         ("断言", rep["counts"]["asserts"]), ("影响", rep["counts"]["impacts"]),
+        ("来源", rep["counts"].get("sources", 0)), ("证据", rep["counts"].get("evidence", 0)),
         ("队列", q["counts"]["total"]), ("未收口影响", q["counts"]["open_impacts"]),
         ("Brier", "—" if cal["brier"] is None else "%.3f" % cal["brier"]),
         ("校准样本", cal["n"]),
@@ -123,6 +134,12 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
         ("影响（impacts）", "impacts", _table(
             ["id", "source", "target", "reason", "status", "depth", "path", "source_ref",
              "created", "resolved_by"], impact_rows)),
+        ("来源（sources）", "sources", _table(
+            ["id", "grade", "kind", "title", "publisher", "published_at", "url", "tags",
+             "content"], source_rows)),
+        ("证据（evidence）", "evidence", _table(
+            ["id", "node", "source_id", "source_title", "stance", "weight", "locator",
+             "quote", "note", "created"], evidence_rows)),
         ("采用（uses）", "uses", _table(
             ["id", "key", "outcome", "right", "purpose", "used_at"], use_rows)),
         ("修订链", "revisions", _table(

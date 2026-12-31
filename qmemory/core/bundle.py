@@ -18,7 +18,7 @@ from .store import SCHEMA_VERSION
 
 FORMAT = "qmemory.bundle"
 TABLES = ("meta", "nodes", "edges", "uses", "asserts", "candidates",
-          "findings", "reviews", "impacts")
+          "findings", "reviews", "impacts", "sources", "evidence")
 
 
 def _canonical(payload: dict) -> str:
@@ -88,7 +88,7 @@ def import_data(store, bundle: dict, *, merge: bool = False) -> dict:
     if not merge:
         nonempty = []
         for name in ("nodes", "edges", "uses", "asserts", "candidates",
-                     "findings", "reviews", "impacts"):
+                     "findings", "reviews", "impacts", "sources", "evidence"):
             n = store.conn.execute("SELECT COUNT(*) AS n FROM %s" % name).fetchone()["n"]
             if n:
                 nonempty.append(name)

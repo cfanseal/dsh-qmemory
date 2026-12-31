@@ -26,7 +26,7 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_bench.py` | `bench.py` | 5 | 读 JSONL、36 题 recall 阈值、hard 集阈值、表格、写 markdown |
 | `test_gate.py` | `gate.py` / `views.py` | 7 | turn 回想+规则、无命中、空 query、规则确定性、brief ≤500 字、source metadata、token 预算 |
 | `test_cli.py` | `cli.py` + `config.py` | 11 | 必填报错、逃生阀、全链路（add→search→link→use→stat→assert→verify→revise→audit→emerge→export→ui→gate→brief）、`--db` 前后置、错误码、旧库名迁移、无项目库 brief 不建库 |
-| `test_structure.py` | 包布局 / 本目录约定 | 11 | 顶层目录、包顶只有入口文件、`core/` 31 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位、插件展示元数据齐全 |
+| `test_structure.py` | 包布局 / 本目录约定 | 11 | 顶层目录、包顶只有入口文件、`core/` 32 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位、插件展示元数据齐全 |
 | `test_scope.py` | `scopes.py` | 21 | 四层域解析、harness 白名单、加权 RRF、scope 过滤、CLI `gate --cwd`、`promote`、scope-mismatch 审计 |
 | `test_jobs.py` | `jobs.py` | 6 | `--when` 解析、白名单、tick 幂等、pause/lock、job-orphan 审计、成功率与 fanout |
 | `test_admin.py` | `admin.py` | 11 | 总览/检索/节点 API、POST token、Host 校验、只读模式、多域与未知域 404、旧 schema 409 提示、/ledger |
@@ -41,9 +41,10 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_bundle.py` | `bundle.py` | 2 | 导出/导入往返、SHA-256 篡改检测、非空拒绝/merge |
 | `test_sync.py` | `sync.py` | 5 | push/pull/status、token 鉴权、非空 pull 必须 merge、name 校验、TLS cert/CA、push 冲突需 force |
 | `test_embeddings.py` | `embeddings.py` | 5 | 命令 stdin/stdout JSON、缓存、错误输入、recall cosine、gate 失败回退、CLI search 接入 |
+| `test_evidence.py` | `store.py` / `ingest.py` / `report.py` | 7 | schema v5 sources/evidence、幂等与校验、JSONL 批量摄取、report redact、bundle、CLI |
 | `_base.py` | — | — | `StoreCase`：内存库 + `add()` 默认 `as_of`/`falsified_by`；把项目根加入 `sys.path` |
 
-**合计：225 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 17 条 `node --test`）。
+**合计：232 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 17 条 `node --test`）。
 
 > 测试的 import 路径：`from qmemory.core import recall`、`from qmemory.core.store import Store`
 > （`qmemory` 包顶只 re-export，实现在 `qmemory/core/`；插件在 `qmemory/plugin/`）。

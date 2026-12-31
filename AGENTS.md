@@ -26,6 +26,7 @@
 | 想干什么 | 命令 |
 |---|---|
 | 写一条判断 | `qmemory add "…" --trigger "…" --as-of … --falsified-by "…"` |
+| 来源/证据 | `qmemory source add --title "…"` ｜ `evidence add KEY --source ID` ｜ `ingest FILE.jsonl` |
 | 回忆 | `qmemory search "…"` ／ `qmemory gate "…"` |
 | 连边 | `qmemory link A B --rel supports --strength 3` |
 | 修订 | `qmemory revise K --new-claim "…" --note "…"` |

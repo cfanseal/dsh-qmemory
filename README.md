@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **225 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
+| 单元测试 | **232 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -176,6 +176,8 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 | `findings` | 审计发现 | fid / rule / level / detail / status(open\|fixed\|waived) |
 | `reviews` | 复核记录（不可变） | key / assert_id / decision / evidence / note / actor / requested_by / previous_verdict / next_verdict / due_after / confidence_after / request_id UNIQUE / created_at |
 | `impacts` | 影响传播 | source_key / target_key / reason / source_ref / depth / path / status(open\|reviewed\|ignored) / fp（open 部分唯一） |
+| `sources` | 来源（0.10） | fp UNIQUE / kind / title / publisher / url / published_at / ingested_at / grade(A-D) / tags / content |
+| `evidence` | 证据绑定（0.10） | fp UNIQUE / node_key / source_id / stance(supports\|contradicts\|context) / quote / locator / weight / note |
 | `meta` | 元信息 | schema_version / created_at |
 
 **知识库纯 DB**：`memory/` 目录是 `qmemory export` 出来的观察视图（每节点一个 `.md` + `INDEX.md` + `_star_map.json`），
@@ -194,6 +196,11 @@ qmemory search "<query>" [-k 6] [--all] [--json]
 qmemory use <key> --outcome accepted|rejected [--right true|false]
 qmemory judge <use_id> right|wrong
 qmemory link A B --rel supports [--kind4 …] [--strength 3] [--evidence "…"]
+qmemory source add --title "2025 年报" --kind filing --grade A --url https://… --content "…"
+qmemory source list [--kind filing] [--grade A] [--json]
+qmemory evidence add KEY --source ID --stance supports --quote "原文" [--locator p.3]
+qmemory evidence list [--node KEY] [--source ID] [--json]
+qmemory ingest records.jsonl                         批量 sources/evidence JSONL
 qmemory edges [--key K]
 qmemory revise <key> --note "…" | --new-claim "…"
 qmemory revise <key> --new-claim "…" [--new-proposition]
@@ -305,8 +312,8 @@ qMemory/
 ├── qmemory/                    # Python 包（0 依赖）
 │   ├── __init__.py             # 版本 + 公开 API re-export
 │   ├── __main__.py             # python -m qmemory
-│   ├── core/                   # ① 核心实现（31 个模块，六层：存储→星图→回路→量化→观察→入口）
-│   │   ├── store.py            # SQLite 九张表（含 meta；schema v4；事务/迁移/readonly 检查）
+│   ├── core/                   # ① 核心实现（32 个模块，六层：存储→星图→回路→量化→观察→入口）
+│   │   ├── store.py            # SQLite 十一张表（含 meta；schema v5；事务/迁移/readonly 检查）
 │   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
 │   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding（相关度下限 / scope 过滤）
 │   │   ├── feedback.py         # shown / use / judge / 采用统计
@@ -323,6 +330,7 @@ qMemory/
 │   │   ├── sync.py             # 0.9 最小在线同步（HTTP + token + bundle）
 │   │   ├── embeddings.py       # 0.9.1 可插拔本地 embedding provider
 │   │   ├── views.py            # 0.9.3 Source / RRFStrategy / token budget
+│   │   ├── ingest.py           # 0.10 sources/evidence JSONL 批量摄取
 │   │   ├── emerge.py           # 涌现候选 scan / accept（有动作）/ dismiss
 │   │   ├── score.py            # 12 指标 + 健康度 + 公式
 │   │   ├── audit.py            # 审计台（13 条规则，含 legacy-edge-direction）
@@ -342,7 +350,7 @@ qMemory/
 │       ├── lib/{index.js,runner.js,tools.js}
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 225 个单元测试（28 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 232 个单元测试（29 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -374,7 +382,8 @@ qMemory/
 - **0.9.2**：同步支持可选 TLS（服务端 cert/key、客户端 CA/`--insecure`）；`trail verify/tail` 审计链校验
 - **0.9.3**：Source/RRFStrategy/View 分层；gate 可选 `gateMaxTokens` token 预算与 `approx_tokens` 元数据；DSH 插件可配 `gateMaxTokens`
 - **0.9.4**：同步 push 的乐观并发控制（`If-Match`/`If-None-Match`，冲突 409，`--force` 显式覆盖）；同步游标不进 bundle
-- **0.9.5（当前）**：DSH 原生 `/qmemory` 会话命令（queue/report/ledger），Client/CLI 之外的第三种入口
+- **0.9.5**：DSH 原生 `/qmemory` 会话命令（queue/report/ledger），Client/CLI 之外的第三种入口
+- **0.10.0（当前）**：schema v5 投研/学习证据层 —— `sources` / `evidence`、`source/evidence` CLI、`ingest` JSONL 批量摄取、report/get/bundle 接入
 - **1.0（计划）**：星等/衰减时间轴回放、`qmemory diff` 快照对比、完整 DSH 台账页、CRDT/冲突合并
 
 ---
@@ -382,14 +391,16 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 225 passed
-python -m unittest discover -s tests      # 同样 225 个（标准库，无第三方依赖）
+python -m pytest -q                       # 232 passed
+python -m unittest discover -s tests      # 同样 232 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 
 CI：`.github/workflows/ci.yml`（Python 3.11 / 3.12 上跑 unittest + bench）。
 
 审计准备：R11 证据包见 [`docs/AUDIT_READINESS_0.9.5.md`](docs/AUDIT_READINESS_0.9.5.md)（自评 16 维、复跑命令与未关闭缺口）。
+
+投研/学习证据层：见 [`docs/DESIGN_0.10.md`](docs/DESIGN_0.10.md)。
 
 ## License
 

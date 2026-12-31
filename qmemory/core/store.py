@@ -3,7 +3,8 @@
 
 表：nodes（知识）· edges（边）· uses（采用明细）· asserts（断言）·
     candidates（涌现候选）· findings（审计发现）· reviews（复核）·
-    impacts（影响）· meta（元信息）；schema v4 含归档字段。
+    impacts（影响）· sources（来源）· evidence（证据）· meta（元信息）；
+    schema v5 增加来源/证据层。
 memory/ 目录只是 export 出来的观察视图，可随时重建。
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Any, Iterable
 from . import config
 from .util import now_iso, sha1_short, to_date
 
-SCHEMA_VERSION = "4"   # 0.7：archive/soft-delete 字段（confidence / reviews / impacts 见 v3）
+SCHEMA_VERSION = "5"   # 0.10：sources / evidence；v4 含 archive/soft-delete，v3 含 review/impact
 
 
 class SchemaUpgradeRequired(RuntimeError):
@@ -33,6 +34,9 @@ ASSERT_STATUS = ("pending", "true", "false", "void")
 CAND_STATUS = ("open", "accepted", "dismissed")
 FINDING_STATUS = ("open", "fixed", "waived")
 FINDING_LEVELS = ("info", "warn", "error")
+SOURCE_KINDS = ("filing", "news", "report", "book", "paper", "note", "dataset", "other")
+SOURCE_GRADES = ("A", "B", "C", "D")   # A 公告/原始数据 > B 研报/权威 > C 媒体 > D 传闻
+EVIDENCE_STANCES = ("supports", "contradicts", "context")
 
 DDL = (
     """CREATE TABLE IF NOT EXISTS nodes(
@@ -169,6 +173,38 @@ DDL = (
     "CREATE INDEX IF NOT EXISTS idx_impacts_target ON impacts(target_key, status)",
     "CREATE INDEX IF NOT EXISTS idx_impacts_source ON impacts(source_key, status)",
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_impacts_open ON impacts(fp) WHERE status='open'",
+    """CREATE TABLE IF NOT EXISTS sources(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fp TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL DEFAULT 'note',
+        title TEXT NOT NULL,
+        publisher TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        published_at TEXT,
+        ingested_at TEXT NOT NULL,
+        grade TEXT NOT NULL DEFAULT 'C',
+        tags TEXT NOT NULL DEFAULT '',
+        content TEXT NOT NULL DEFAULT '',
+        created_at TEXT,
+        updated_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_sources_kind ON sources(kind)",
+    "CREATE INDEX IF NOT EXISTS idx_sources_published ON sources(published_at)",
+    """CREATE TABLE IF NOT EXISTS evidence(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fp TEXT NOT NULL UNIQUE,
+        node_key TEXT NOT NULL,
+        source_id INTEGER NOT NULL,
+        stance TEXT NOT NULL DEFAULT 'supports',
+        quote TEXT NOT NULL DEFAULT '',
+        locator TEXT NOT NULL DEFAULT '',
+        weight REAL NOT NULL DEFAULT 1.0,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_evidence_node ON evidence(node_key)",
+    "CREATE INDEX IF NOT EXISTS idx_evidence_source ON evidence(source_id)",
+    "CREATE INDEX IF NOT EXISTS idx_evidence_stance ON evidence(stance)",
     """CREATE TABLE IF NOT EXISTS meta(
         key TEXT PRIMARY KEY,
         value TEXT
@@ -751,6 +787,135 @@ class Store:
             self.conn.execute("UPDATE findings SET status=?, updated_at=? WHERE fid=?", (status, now_iso(), fid))
         return self.finding_get(fid)  # type: ignore[return-value]
 
+    # ── sources（来源）──────────────────────────────────────
+    def source_add(self, *, title: str, kind: str = "note", publisher: str = "",
+                   url: str = "", published_at: str | None = None, grade: str = "C",
+                   tags="", content: str = "") -> tuple[int, bool]:
+        """幂等写来源；返回 (id, 是否新建)。来源是原文级证据的锚点，不自动成为判断。"""
+        title = str(title or "").strip()
+        if not title:
+            raise ValueError("source title 不能为空")
+        if kind not in SOURCE_KINDS:
+            raise ValueError("source kind 必须是 %s，收到 %r" % (SOURCE_KINDS, kind))
+        if grade not in SOURCE_GRADES:
+            raise ValueError("source grade 必须是 %s，收到 %r" % (SOURCE_GRADES, grade))
+        if published_at:
+            d = to_date(published_at)
+            if d is None:
+                raise ValueError("published_at 必须是 YYYY-MM-DD，收到 %r" % (published_at,))
+            published_at = d.isoformat()
+        tags_s = ",".join(tags) if isinstance(tags, (list, tuple)) else str(tags or "")
+        fp = sha1_short("|".join([
+            kind, title, str(publisher or ""), str(url or ""), str(published_at or ""),
+            grade, tags_s, str(content or ""),
+        ]), 20)
+        old = self.conn.execute("SELECT id FROM sources WHERE fp=?", (fp,)).fetchone()
+        if old is not None:
+            return int(old["id"]), False
+        now = now_iso()
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO sources(fp, kind, title, publisher, url, published_at, ingested_at,"
+                " grade, tags, content, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fp, kind, title, str(publisher or ""), str(url or ""), published_at, now,
+                 grade, tags_s, str(content or ""), now, now),
+            )
+        return int(cur.lastrowid or 0), True
+
+    def source_get(self, sid: int) -> dict | None:
+        return _row(self.conn.execute("SELECT * FROM sources WHERE id=?", (int(sid),)).fetchone())
+
+    def source_find(self, *, url: str | None = None, title: str | None = None) -> dict | None:
+        if url:
+            row = self.conn.execute(
+                "SELECT * FROM sources WHERE url=? ORDER BY id DESC LIMIT 1", (str(url),)).fetchone()
+            if row is not None:
+                return dict(row)
+        if title:
+            return _row(self.conn.execute(
+                "SELECT * FROM sources WHERE title=? ORDER BY id DESC LIMIT 1",
+                (str(title),)).fetchone())
+        return None
+
+    def source_list(self, *, kind: str | None = None, grade: str | None = None,
+                    limit: int = 500) -> list[dict]:
+        sql = "SELECT * FROM sources WHERE 1=1"
+        args: list[Any] = []
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        if grade:
+            sql += " AND grade=?"
+            args.append(grade)
+        sql += " ORDER BY COALESCE(published_at, ingested_at) DESC, id DESC LIMIT ?"
+        args.append(int(limit))
+        return _rows(self.conn.execute(sql, args).fetchall())
+
+    # ── evidence（原文证据 → 判断）───────────────────────────
+    def evidence_add(self, node_key: str, source_id: int, *, stance: str = "supports",
+                     quote: str = "", locator: str = "", weight: float = 1.0,
+                     note: str = "") -> tuple[int, bool]:
+        if stance not in EVIDENCE_STANCES:
+            raise ValueError("stance 必须是 %s，收到 %r" % (EVIDENCE_STANCES, stance))
+        try:
+            weight = float(weight)
+        except (TypeError, ValueError):
+            raise ValueError("weight 必须是 0..1 的数字")
+        if not (0.0 <= weight <= 1.0):
+            raise ValueError("weight 必须在 0..1，收到 %r" % weight)
+        node_key = str(node_key or "").strip()
+        if not node_key:
+            raise ValueError("node_key 不能为空")
+        if self.node_get(node_key) is None:
+            raise KeyError("节点不存在：%s" % node_key)
+        if self.source_get(int(source_id)) is None:
+            raise KeyError("来源不存在：%s" % source_id)
+        quote = str(quote or "")
+        locator = str(locator or "")
+        fp = sha1_short("|".join([
+            node_key, str(int(source_id)), stance, quote, locator,
+        ]), 20)
+        old = self.conn.execute("SELECT id FROM evidence WHERE fp=?", (fp,)).fetchone()
+        if old is not None:
+            return int(old["id"]), False
+        now = now_iso()
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO evidence(fp, node_key, source_id, stance, quote, locator, weight,"
+                " note, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (fp, node_key, int(source_id), stance, quote, locator, weight,
+                 str(note or ""), now),
+            )
+        return int(cur.lastrowid or 0), True
+
+    def evidence_get(self, eid: int) -> dict | None:
+        return _row(self.conn.execute(
+            "SELECT e.*, s.title AS source_title, s.kind AS source_kind,"
+            " s.url AS source_url, s.published_at AS source_published_at,"
+            " s.grade AS source_grade, s.publisher AS source_publisher"
+            " FROM evidence e LEFT JOIN sources s ON s.id=e.source_id WHERE e.id=?",
+            (int(eid),)).fetchone())
+
+    def evidence_list(self, *, node_key: str | None = None, source_id: int | None = None,
+                      stance: str | None = None, limit: int = 500) -> list[dict]:
+        sql = ("SELECT e.*, s.title AS source_title, s.kind AS source_kind,"
+               " s.url AS source_url, s.published_at AS source_published_at,"
+               " s.grade AS source_grade, s.publisher AS source_publisher"
+               " FROM evidence e LEFT JOIN sources s ON s.id=e.source_id WHERE 1=1")
+        args: list[Any] = []
+        if node_key:
+            sql += " AND e.node_key=?"
+            args.append(node_key)
+        if source_id is not None:
+            sql += " AND e.source_id=?"
+            args.append(int(source_id))
+        if stance:
+            sql += " AND e.stance=?"
+            args.append(stance)
+        sql += " ORDER BY e.id DESC LIMIT ?"
+        args.append(int(limit))
+        return _rows(self.conn.execute(sql, args).fetchall())
+
     # ── counts ─────────────────────────────────────────────
     def counts(self) -> dict:
         q = lambda s: self.conn.execute(s).fetchone()[0]
@@ -761,6 +926,10 @@ class Store:
             "asserts": q("SELECT COUNT(*) FROM asserts"),
             "candidates": q("SELECT COUNT(*) FROM candidates"),
             "findings": q("SELECT COUNT(*) FROM findings"),
+            "reviews": q("SELECT COUNT(*) FROM reviews"),
+            "impacts": q("SELECT COUNT(*) FROM impacts"),
+            "sources": q("SELECT COUNT(*) FROM sources"),
+            "evidence": q("SELECT COUNT(*) FROM evidence"),
         }
 
     def schema_version(self) -> str:

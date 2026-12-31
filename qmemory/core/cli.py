@@ -24,9 +24,10 @@ import sys
 from pathlib import Path
 
 from . import (__version__, archive, audit, bench, bundle, calibration, config, emerge,
-               embeddings, export, feedback, gate, graph, impact, jobs, ledger_ui, recall,
-               report, review, revise, score, scopes, trail, ui, verify, mcp, sync)
-from .store import SchemaUpgradeRequired, Store
+               embeddings, export, feedback, gate, graph, impact, ingest, jobs, ledger_ui,
+               recall, report, review, revise, score, scopes, trail, ui, verify, mcp, sync)
+from .store import (EVIDENCE_STANCES, SOURCE_GRADES, SOURCE_KINDS,
+                    SchemaUpgradeRequired, Store)
 from .util import now_iso, pct
 
 ROOT = Path(__file__).resolve().parent.parent.parent   # qmemory/core/cli.py → 项目根
@@ -172,7 +173,14 @@ def cmd_get(args) -> int:
             "asserts": st.assert_list(key=args.key),
             "reviews": review.review_list(st, key=args.key),
             "impacts": sorted(imps.values(), key=lambda x: x["id"], reverse=True),
+            "evidence": st.evidence_list(node_key=args.key),
         }
+        _src = {}
+        for _e in payload["evidence"]:
+            _s = st.source_get(_e["source_id"])
+            if _s is not None:
+                _src[_s["id"]] = _s
+        payload["sources"] = list(_src.values())
     st.close()
     if n is None:
         print("❌ 没有这个 key：%s" % args.key)
@@ -1064,6 +1072,96 @@ def cmd_trail(args) -> int:
     return 0
 
 
+def cmd_source(args) -> int:
+    st = _open(args)
+    try:
+        if getattr(args, "source_cmd", None) == "add":
+            content = args.content or ""
+            if args.file:
+                content = Path(args.file).read_text(encoding="utf-8")
+            sid, created = st.source_add(
+                title=args.title, kind=args.kind, publisher=args.publisher,
+                url=args.url, published_at=args.published_at, grade=args.grade,
+                tags=args.tags, content=content)
+            trail.append(st.path, "source.add", id=sid, title=args.title,
+                         kind=args.kind)
+            if args.json:
+                _json_ok({"id": sid, "created": created, "source": st.source_get(sid)})
+            else:
+                print("%s source #%s：%s（kind=%s · grade=%s）" % (
+                    "✅ 新增" if created else "已有", sid, args.title,
+                    args.kind, args.grade))
+            return 0
+        rows = st.source_list(kind=getattr(args, "kind", None),
+                              grade=getattr(args, "grade", None),
+                              limit=getattr(args, "limit", 500))
+        if args.json:
+            _json_ok(rows)
+        else:
+            if not rows:
+                print("（没有来源）")
+            for r in rows:
+                print("#%s [%s/%s] %s  %s" % (
+                    r["id"], r["grade"], r["kind"], r["title"], r.get("publisher") or ""))
+        return 0
+    finally:
+        st.close()
+
+
+def cmd_evidence(args) -> int:
+    st = _open(args)
+    try:
+        if getattr(args, "evidence_cmd", None) == "add":
+            eid, created = st.evidence_add(
+                args.node, args.source, stance=args.stance, quote=args.quote,
+                locator=args.locator, weight=args.weight, note=args.note)
+            trail.append(st.path, "evidence.add", id=eid, node=args.node,
+                         source_id=args.source, stance=args.stance)
+            if args.json:
+                _json_ok({"id": eid, "created": created, "evidence": st.evidence_get(eid)})
+            else:
+                print("%s evidence #%s：%s ↔ source #%s（%s）" % (
+                    "✅ 新增" if created else "已有", eid, args.node, args.source,
+                    args.stance))
+            return 0
+        rows = st.evidence_list(
+            node_key=getattr(args, "node", None),
+            source_id=getattr(args, "source", None),
+            stance=getattr(args, "stance", None),
+            limit=getattr(args, "limit", 500))
+        if args.json:
+            _json_ok(rows)
+        else:
+            if not rows:
+                print("（没有证据）")
+            for r in rows:
+                print("#%s %s ↔ source #%s %s  %s" % (
+                    r["id"], r["node_key"], r["source_id"], r["stance"],
+                    r.get("source_title") or ""))
+        return 0
+    finally:
+        st.close()
+
+
+def cmd_ingest(args) -> int:
+    st = _open(args)
+    try:
+        r = ingest.import_jsonl(st, args.path)
+        trail.append(st.path, "ingest", path=args.path, sources=r["sources_created"],
+                     evidence=r["evidence_created"], errors=r["errors"])
+    finally:
+        st.close()
+    if args.json:
+        _json_ok(r)
+    else:
+        print("摄取完成：%s 行 → sources +%d（已有 %d）／evidence +%d（已有 %d）／errors %d" % (
+            r["lines"], r["sources_created"], r["sources_existing"],
+            r["evidence_created"], r["evidence_existing"], r["errors"]))
+        for e in r.get("error_detail") or []:
+            print("  line %s: %s" % (e.get("line"), e.get("error")))
+    return 0
+
+
 # ── 解析器 ──────────────────────────────────────────────────
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -1374,6 +1472,50 @@ def build_parser() -> argparse.ArgumentParser:
     s4.add_argument("--insecure", action="store_true")
     s4.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_sync)
+
+    sp = sub.add_parser("source", parents=[common], help="来源：add / list（投研/学习证据锚点）")
+    ssub = sp.add_subparsers(dest="source_cmd", required=True)
+    s1 = ssub.add_parser("add", parents=[common])
+    s1.add_argument("--title", required=True)
+    s1.add_argument("--kind", choices=list(SOURCE_KINDS), default="note")
+    s1.add_argument("--publisher", default="")
+    s1.add_argument("--url", default="")
+    s1.add_argument("--published-at", default=None)
+    s1.add_argument("--grade", choices=list(SOURCE_GRADES), default="C")
+    s1.add_argument("--tags", default="")
+    s1.add_argument("--content", default="")
+    s1.add_argument("--file", default=None)
+    s1.add_argument("--json", action="store_true")
+    s2 = ssub.add_parser("list", parents=[common])
+    s2.add_argument("--kind", choices=list(SOURCE_KINDS), default=None)
+    s2.add_argument("--grade", choices=list(SOURCE_GRADES), default=None)
+    s2.add_argument("--limit", type=int, default=500)
+    s2.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_source)
+
+    sp = sub.add_parser("evidence", parents=[common], help="原文证据绑定：add / list")
+    esub = sp.add_subparsers(dest="evidence_cmd", required=True)
+    e1 = esub.add_parser("add", parents=[common])
+    e1.add_argument("node")
+    e1.add_argument("--source", type=int, required=True)
+    e1.add_argument("--stance", choices=list(EVIDENCE_STANCES), default="supports")
+    e1.add_argument("--quote", default="")
+    e1.add_argument("--locator", default="")
+    e1.add_argument("--weight", type=float, default=1.0)
+    e1.add_argument("--note", default="")
+    e1.add_argument("--json", action="store_true")
+    e2 = esub.add_parser("list", parents=[common])
+    e2.add_argument("--node", default=None)
+    e2.add_argument("--source", type=int, default=None)
+    e2.add_argument("--stance", choices=list(EVIDENCE_STANCES), default=None)
+    e2.add_argument("--limit", type=int, default=500)
+    e2.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_evidence)
+
+    sp = sub.add_parser("ingest", parents=[common], help="批量摄取 sources/evidence JSONL")
+    sp.add_argument("path")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_ingest)
 
     sp = sub.add_parser("trail", parents=[common], help="审计台账 audit.log：verify / tail")
     tsub = sp.add_subparsers(dest="trail_cmd", required=True)

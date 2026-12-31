@@ -45,8 +45,8 @@
 qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实现，plugin/ 放 DSH 插件
 ├── __init__.py             版本 + 公开 API re-export
 ├── __main__.py             python -m qmemory
-├── core/                   核心实现（31 个模块）
-│   ├── store.py    SQLite v4：nodes / edges / uses / asserts / candidates / findings / reviews / impacts / meta
+├── core/                   核心实现（32 个模块）
+│   ├── store.py    SQLite v5：nodes / edges / uses / asserts / candidates / findings / reviews / impacts / sources / evidence / meta
 │   ├── graph.py    星图：亮度 · 边权 · 星等 · 星座 · star_map
 │   ├── recall.py   检索：词面(BM25 风格) + 边遍历 + 亮度 + 可选 embedding
 │   ├── feedback.py 展示(shown) / 采用(use) / 判对错(judge) / 采用统计
@@ -63,6 +63,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 │   ├── sync.py       0.9 最小在线同步
 │   ├── embeddings.py 0.9.1 可插拔本地 embedding provider
 │   ├── views.py      0.9.3 Source / RRFStrategy / token budget
+│   ├── ingest.py     0.10 sources/evidence JSONL 批量摄取
 │   ├── emerge.py   涌现候选：tension / question / isolated
 │   ├── score.py    12 指标 + 星图健康度 + 公式（METRICS）
 │   ├── audit.py    审计台（13 规则，含 legacy-edge-direction）
@@ -145,7 +146,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.2** | 独立会话开关 `<!-- qMemory:on -->` · 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移） | ✅ 已落地 |
 | **0.3** | 多域（profile/shared/project + harness）· 按项目路由 `gate --cwd` · 审计 52 条缺陷修复（相关度下限、edge 不掩种子、rel 0.7…） | ✅ 已落地 |
 | **0.4** | harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon）· `fanout` | ✅ 已落地 |
-| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 225 个单测 | ✅ 已落地 |
+| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 232 个单测 | ✅ 已落地 |
 | **0.6.0** | 可证伪判断台账：schema v3 / review 状态机 / impact 传播 / review queue / report / 9 个 DSH tools / 审批 / 记忆条 | ✅ 已落地 |
 | **0.7.0** | schema v4 归档字段 · 置信度校准/Brier · archive/restore/soft-delete · 完整判断台账页 · ruff/mypy/wheel/CI | ✅ 已落地 |
 | **0.8.0** | MCP stdio 服务（默认只读）· 可移植 bundle（SHA-256）· 平台接口起步 | ✅ 已落地 |
@@ -155,7 +156,8 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.9.3** | Source / RRFStrategy / 预算层；gate `--max-tokens` / `gateMaxTokens`、`approx_tokens` | ✅ 已落地 |
 | **0.9.4** | 同步 push 乐观并发：`If-Match`/`If-None-Match` 冲突 409、`--force`；同步游标不入 bundle | ✅ 已落地 |
 | **0.9.5** | DSH 人类命令 `/qmemory queue|report|ledger`；Host `commands` 服务注册、异步子进程 | ✅ 已落地 |
-| 1.0 | 星等/衰减时间轴回放 · `qmemory diff` 快照 · CRDT/冲突合并 · 完整页面 | 待做 |
+| **0.10.0** | 投研/学习证据层：schema v5 `sources`/`evidence`、CLI、JSONL 摄取、report/get/bundle 接入 | ✅ 已落地 |
+| 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · CRDT/冲突合并 | 待做 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。
 
@@ -226,3 +228,12 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 - Host 插件通过 `ctx.commands.register` 注册人类命令 `/qmemory`，不进入模型工具列表、不需要工具审批。
 - 支持 `queue`（复核队列）、`report [--key K]`（Markdown 报告）、`ledger`（生成 `ledger/index.html`）。
 - 命令走异步子进程并遵守 `timeoutMs`；在 DSH 插件内新增 Client/CLI 之外的第三种入口。
+
+## 15. 0.10 投研/学习证据层
+
+完整设计见 [`DESIGN_0.10.md`](DESIGN_0.10.md)。0.10.0 首块：
+
+- schema v5：`sources`（来源元信息/等级/正文）与 `evidence`（node ↔ source，stance/quote/locator/weight）；
+- `qmemory source add/list`、`qmemory evidence add/list`、`qmemory ingest FILE.jsonl`；
+- report / ledger UI / `get --full` / MCP get 展示来源与证据；bundle 包含两表；
+- **不自动改 verdict，不自动生成 lead**；documents/chunks/embeddings、lead engine、outcome/post-mortem 留到下一阶段。

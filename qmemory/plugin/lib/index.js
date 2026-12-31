@@ -25,7 +25,7 @@ import { registerQmemoryApproval, registerQmemoryTools } from "./tools.js";
 import { runQmemory } from "./runner.js";
 
 export const name = "dsh-plugin-qMemory";
-export const version = "0.9.5";
+export const version = "0.10.0";
 export const inject = ["agents", "tools", "commands"];
 
 export const QMEMORY_MARK = process.env.QMEMORY_MARK || "<!-- qMemory:on -->";

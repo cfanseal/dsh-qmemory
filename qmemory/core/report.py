@@ -64,6 +64,9 @@ def _activity_keys(store, since, until) -> set[str]:
         if _in_range(i["created_at"], since, until):
             keys.add(i["source_key"])
             keys.add(i["target_key"])
+    for e in store.conn.execute("SELECT node_key, created_at FROM evidence").fetchall():
+        if _in_range(e["created_at"], since, until):
+            keys.add(e["node_key"])
     return keys
 
 
@@ -147,10 +150,28 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
     edges = [dict(e) for e in store.conn.execute(
         "SELECT * FROM edges ORDER BY id DESC").fetchall()
         if e["a"] in sel_keys and e["b"] in sel_keys]
+    evidence = []
+    for r in store.conn.execute(
+            "SELECT e.*, s.title AS source_title, s.kind AS source_kind,"
+            " s.url AS source_url, s.published_at AS source_published_at,"
+            " s.grade AS source_grade, s.publisher AS source_publisher"
+            " FROM evidence e LEFT JOIN sources s ON s.id=e.source_id"
+            " ORDER BY e.id DESC").fetchall():
+        d = dict(r)
+        if d["node_key"] in sel_keys and _in_range(d["created_at"], since, until):
+            evidence.append(d)
+    source_ids = {e["source_id"] for e in evidence}
+    all_sources = [dict(r) for r in store.conn.execute(
+        "SELECT * FROM sources ORDER BY id DESC").fetchall()]
+    sources = [s for s in all_sources if s["id"] in source_ids]
 
     if redact:
         for r in reviews:
             r["evidence"] = REDACTED
+        for e in evidence:
+            e["quote"] = REDACTED
+        for s in sources:
+            s["content"] = REDACTED
 
     revisions = [
         {k: n.get(k) for k in ("key", "claim", "stage", "verdict", "confidence",
@@ -177,7 +198,7 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
         "counts": {
             "nodes": len(nodes_out), "reviews": len(reviews), "asserts": len(asserts),
             "impacts": len(impacts), "uses": len(uses), "edges": len(edges),
-            "revisions": len(revisions),
+            "revisions": len(revisions), "sources": len(sources), "evidence": len(evidence),
         },
         "nodes": nodes_out,
         "revisions": revisions,
@@ -187,6 +208,8 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
         "uses": uses,
         "uses_summary": uses_summary,
         "edges": edges,
+        "sources": sources,
+        "evidence": evidence,
     }
 
 
@@ -208,8 +231,10 @@ def render_markdown(rep: dict) -> str:
         f.get("key") or "-", f.get("scope") or "-", f.get("since") or "-",
         f.get("until") or "-", f.get("as_of") or "-", "yes" if f.get("redact") else "no"))
     c = rep["counts"]
-    lines.append("- 数量：nodes %d ｜ reviews %d ｜ asserts %d ｜ impacts %d ｜ uses %d ｜ edges %d" % (
-        c["nodes"], c["reviews"], c["asserts"], c["impacts"], c["uses"], c["edges"]))
+    lines.append("- 数量：nodes %d ｜ reviews %d ｜ asserts %d ｜ impacts %d ｜ uses %d ｜ "
+                 "sources %d ｜ evidence %d ｜ edges %d" % (
+                     c["nodes"], c["reviews"], c["asserts"], c["impacts"], c["uses"],
+                     c.get("sources", 0), c.get("evidence", 0), c["edges"]))
     lines.append("")
     lines.append("## 节点")
     if not rep["nodes"]:
@@ -271,6 +296,28 @@ def render_markdown(rep: dict) -> str:
         lines.append("- #%s %s ｜ %s ｜ right=%s ｜ %s ｜ %s" % (
             u.get("id"), u.get("key"), u.get("outcome"), _fmt(u.get("right")),
             u.get("used_at"), _fmt(u.get("purpose"))))
+    lines.append("")
+    lines.append("## 来源（sources）")
+    if not rep.get("sources"):
+        lines.append("（无）")
+    for s in rep.get("sources") or []:
+        lines.append("- #%s [%s/%s] %s ｜ %s ｜ published=%s ｜ url=%s ｜ tags=%s" % (
+            s.get("id"), s.get("grade"), s.get("kind"), s.get("title"),
+            _fmt(s.get("publisher")), _fmt(s.get("published_at")), _fmt(s.get("url")),
+            _fmt(s.get("tags"))))
+        if s.get("content"):
+            lines.append("  - content：%s" % _fmt(s.get("content"))[:2000])
+    lines.append("")
+    lines.append("## 证据（evidence）")
+    if not rep.get("evidence"):
+        lines.append("（无）")
+    for e in rep.get("evidence") or []:
+        lines.append("- #%s %s ↔ source #%s（%s）｜ stance=%s ｜ weight=%s ｜ locator=%s" % (
+            e.get("id"), e.get("node_key"), e.get("source_id"), _fmt(e.get("source_title")),
+            e.get("stance"), _fmt(e.get("weight")), _fmt(e.get("locator"))))
+        lines.append("  - quote：%s" % _fmt(e.get("quote")))
+        if e.get("note"):
+            lines.append("  - note：%s" % _fmt(e.get("note")))
     lines.append("")
     lines.append("## 修订链")
     if not rep["revisions"]:

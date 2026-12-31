@@ -91,7 +91,18 @@ def _full_get(store, key: str) -> dict:
         "asserts": store.assert_list(key=key),
         "reviews": review.review_list(store, key=key),
         "impacts": sorted(imps.values(), key=lambda x: x["id"], reverse=True),
+        "evidence": store.evidence_list(node_key=key),
+        "sources": _sources_for(store, key),
     }
+
+
+def _sources_for(store, key: str) -> list[dict]:
+    seen = {}
+    for e in store.evidence_list(node_key=key):
+        s = store.source_get(e["source_id"])
+        if s is not None:
+            seen[s["id"]] = s
+    return list(seen.values())
 
 
 def _dispatch(name: str, args: dict, store, allow_write: bool):
