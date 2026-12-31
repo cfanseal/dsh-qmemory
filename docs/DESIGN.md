@@ -129,7 +129,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.2** | 独立会话开关 `<!-- qMemory:on -->` · 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移） | ✅ 已落地 |
 | **0.3** | 多域（profile/shared/project + harness）· 按项目路由 `gate --cwd` · 审计 52 条缺陷修复（相关度下限、edge 不掩种子、rel 0.7…） | ✅ 已落地 |
 | **0.4** | harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon）· `fanout` | ✅ 已落地 |
-| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 149 个单测 | ✅ 已落地 |
+| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 150 个单测 | ✅ 已落地 |
 | 0.6 | 星等/衰减时间轴回放 · `qmemory diff` 快照 · embedding provider 接口 · PyPI / MCP 适配 | 待做 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。

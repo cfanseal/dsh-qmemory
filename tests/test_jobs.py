@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """0.4 jobs：白名单 / (job,date) 幂等 / 锁 / 暂停 / 派蜂落盘 / success_rate。"""
+import json
 import os
 import sys
 import tempfile
@@ -57,6 +58,20 @@ class TestJobs(unittest.TestCase):
         self.assertEqual(r.get("skipped"), "lock")
         lock.unlink()
         self.assertEqual(len(jobs.tick(self.db, now=now)["ran"]), 1)
+
+    def test_audit_job_orphan(self):
+        """QM-62：runs.jsonl 里有 jobs.jsonl 没定义的 job → audit 第 12 条 job-orphan 开火。"""
+        from qmemory.core import audit
+        d = jobs.jobs_dir(self.db)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "runs.jsonl").write_text(
+            json.dumps({"ts": "x", "job": "ghost", "status": "ok"}) + "\n", encoding="utf-8")
+        st = Store(self.db)
+        try:
+            r = audit.run(st)
+            self.assertIn("job-orphan", {x[0] for x in r["findings"]})
+        finally:
+            st.close()
 
     def test_success_rate_and_fanout(self):
         self.assertIsNone(jobs.success_rate(self.db))

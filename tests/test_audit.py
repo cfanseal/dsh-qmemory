@@ -89,6 +89,7 @@ class TestAudit(StoreCase):
         names = {r for r, _lvl, _d in audit.RULES}
         self.assertIn("strength-flat", names)
         self.assertIn("missing-formula", names)
+        self.assertEqual(len(audit.RULES), 12)      # 文档写的 12 条（QM-62）
 
 
 if __name__ == "__main__":

@@ -29,7 +29,7 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_structure.py` | 包布局 / 本目录约定 | 10 | 顶层目录、包顶只有入口文件、`core/` 16 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位 |
 | `_base.py` | — | — | `StoreCase`：内存库 + `add()` 默认 `as_of`/`falsified_by`；把项目根加入 `sys.path` |
 
-**合计：149 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 5 条 `node --test`）。
+**合计：150 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 5 条 `node --test`）。
 
 > 测试的 import 路径：`from qmemory.core import recall`、`from qmemory.core.store import Store`
 > （`qmemory` 包顶只 re-export，实现在 `qmemory/core/`；插件在 `qmemory/plugin/`）。

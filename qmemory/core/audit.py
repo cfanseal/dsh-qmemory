@@ -26,6 +26,7 @@ RULES = (
     ("never-used", "info", "从未被采用过的 judgment（提示，不是错误）"),
     ("scope-mismatch", "warn", "库的 scope_kind 与节点 scope 不一致（写错库）"),
     ("cross-scope-dupe", "warn", "同一个 key 同时出现在多个域"),
+    ("job-orphan", "warn", "runs.jsonl 里的 job 在 jobs.jsonl 里没有定义（QM-62 第 12 条）"),
 )
 
 
@@ -124,6 +125,20 @@ def _rules_with_subject(store, today=None, ttl_days: int = 90) -> list[tuple[str
                             "%s 的 scope=%s 与库的 scope_kind=%s 不一致" % (
                                 n["key"], n.get("scope"), sk),
                             "scope:%s" % n["key"]))
+
+    # 11) job-orphan（QM-62 的第 12 条）：runs.jsonl 里出现 jobs.jsonl 没定义的 job
+    try:
+        from . import jobs as jobs_mod
+        runs = jobs_mod.runs(store.path, n=100000)
+        job_ids = {j.get("id") for j in jobs_mod.list_jobs(store.path)}
+        orphans = sorted({r.get("job") for r in runs
+                          if r.get("job") and r["job"] not in job_ids})
+        for jid in orphans:
+            out.append(("job-orphan", "warn",
+                        "runs 里的 job %s 没有对应的 jobs.jsonl 定义" % jid,
+                        "job:%s" % jid))
+    except Exception:  # noqa: BLE001
+        pass
 
     return out
 
