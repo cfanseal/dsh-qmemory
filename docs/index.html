@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dsh-qMemory — 会自我校验、可量化的记忆星图</title>
-<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、6 个量化指标、验证闭环。">
+<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、四层域跨项目共享、7 个量化指标、验证闭环、本地管理台。">
 <meta property="og:title" content="dsh-qMemory — 会自我校验、可量化的记忆星图">
 <meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。">
 <meta property="og:type" content="website">
@@ -133,6 +133,29 @@ pre.code .o{color:#f2c66d}
 .wbar .fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#8b7cff,#3fd0c9)}
 .wbar em{font-style:normal;font:12.5px var(--mono);color:var(--ink3);text-align:right}
 
+/* domains */
+.domgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 18px}
+.dom{position:relative;border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:rgba(12,18,36,.72)}
+.dom .dn{font:11.5px var(--mono);color:var(--accent2);letter-spacing:1.2px}
+.dom h3{margin:6px 0 4px;font-size:16.5px}
+.dom p{margin:0;color:var(--ink2);font-size:13px}
+.dom .w{position:absolute;right:12px;top:12px;font:11.5px var(--mono);color:var(--gold);
+  border:1px solid rgba(242,198,109,.35);border-radius:999px;padding:1px 8px}
+.dom code{font:0.9em var(--mono);color:#cfd7f5}
+.dom.project{border-color:rgba(139,124,255,.42);background:rgba(139,124,255,.07)}
+
+/* star map live demo */
+.smdemo{margin:0 0 18px;border:1px solid var(--line);border-radius:var(--radius);background:rgba(9,13,26,.82);overflow:hidden}
+.smbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--ink3);flex-wrap:wrap}
+.smbar b{color:var(--ink2);font-weight:600}
+.smwrap{position:relative}
+#smcan{display:block;width:100%;height:420px;cursor:grab;touch-action:none}
+#smcan.drag{cursor:grabbing}
+#smtip{position:absolute;pointer-events:none;display:none;padding:4px 9px;border-radius:7px;font:12px var(--mono);
+  color:#f2f5ff;background:rgba(8,12,26,.94);border:1px solid var(--line2);white-space:nowrap;z-index:3}
+.smlegend{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink3)}
+.smlegend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
 /* tables */
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
 table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
@@ -182,6 +205,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
   .two{grid-template-columns:1fr}
   .flow{grid-template-columns:1fr 1fr}
   .bench{grid-template-columns:1fr}
+  .domgrid{grid-template-columns:1fr 1fr}
   section{padding:58px 20px}
   .hero{padding:58px 20px 40px}
   .nav{padding:12px 18px}
@@ -189,6 +213,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
 @media (max-width:560px){
   .kpis{grid-template-columns:1fr 1fr}
   .flow{grid-template-columns:1fr}
+  .domgrid{grid-template-columns:1fr}
   .gh{padding:5px 11px;font-size:13px}
 }
 @media (prefers-reduced-motion: reduce){
@@ -214,11 +239,12 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.2.0</span>
+    <span class="ver">v0.5.0</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
     <a href="#loops">回路</a>
+    <a href="#scopes">多域</a>
     <a href="#starmap">星图</a>
     <a href="#metrics">指标</a>
     <a href="#bench">基准</a>
@@ -237,7 +263,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <span class="chip">MIT</span>
     </div>
     <h1 id="hero-title">会自我校验、<br>可量化的<span class="grad">记忆星图</span></h1>
-    <p class="lede">dsh-qMemory 是面向「项目内记忆管理」的本地优先记忆层。让每条知识带上时效与证伪条件，让检索、采用、修订、验证形成闭环，并把每个数字算得出来、点得开。</p>
+    <p class="lede">dsh-qMemory 是面向「项目内记忆管理」的本地优先记忆层。让每条知识带上时效与证伪条件，让检索、采用、修订、验证形成闭环，并把每个数字算得出来、点得开。<strong>四层域</strong>（project / harness / shared / profile）让一个项目一条记忆线，又能跨项目共享个人偏好与团队共识。</p>
 
     <div class="cmd" role="group" aria-label="安装命令">
       <span class="prompt">$</span>
@@ -251,7 +277,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
     </div>
 
     <dl class="kpis">
-      <div><dt>单元测试</dt><dd>112<small> passed</small></dd></div>
+      <div><dt>单元测试</dt><dd>150<small> passed</small></dd></div>
       <div><dt>recall@1</dt><dd>100<small>%</small></dd></div>
       <div><dt>第三方依赖</dt><dd>0</dd></div>
       <div><dt>SQLite 表</dt><dd>7<small> 张</small></dd></div>
@@ -271,12 +297,17 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <article class="card">
         <div class="icon" aria-hidden="true">◔</div>
         <h3>一切可量化</h3>
-        <p>6 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
+        <p>7 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
       </article>
       <article class="card">
         <div class="icon" aria-hidden="true">✓</div>
         <h3>验证闭环：说得对不对</h3>
         <p>写知识必填 <code>as_of</code>（时效）+ <code>falsified_by</code>（什么证据会证伪它）。到期断言要判真伪，判 <code>false</code> → 节点 <code>verdict=falsified</code>。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">❖</div>
+        <h3>四层域：跨项目不串味</h3>
+        <p>project / harness / shared / profile 各自一份 SQLite：<code>add --scope</code> 选库写入，<code>gate --cwd</code> 按项目路由、加权 RRF 合并注入——项目之间互不污染。</p>
       </article>
     </div>
   </section>
@@ -328,10 +359,79 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
     <div class="callout"><b>四条纪律</b>　写知识必填 <code>as_of</code> + <code>falsified_by</code> · 展示 ≠ 采用 · 判断错了别删（<code>revise</code>） · 到期断言要判（<code>verify</code>）</div>
   </section>
 
+  <section id="scopes" class="reveal" aria-labelledby="scopes-title">
+    <div class="kicker">SCOPES · 跨项目</div>
+    <h2 id="scopes-title">四层域：一条记忆线，跨项目共享</h2>
+    <p class="sub">每个仓库只有自己的 <code>.qmemory/qMemory.db</code>，互不污染；个人偏好、团队共识、某个宿主/工具链的专属记忆各自成库，<code>gate</code> 时按权重合并注入。没有 <code>.qmemory</code> 的目录一律静默——不接入，不打扰。</p>
+
+    <div class="domgrid">
+      <article class="dom project">
+        <span class="w">w 1.0 · k 3</span>
+        <div class="dn">PROJECT</div>
+        <h3>当前项目</h3>
+        <p><code>&lt;repo&gt;/.qmemory/</code> · 项目级判断与证伪条件，只在本项目内可见。</p>
+      </article>
+      <article class="dom">
+        <span class="w">w 0.6 · k 2</span>
+        <div class="dn">SHARED</div>
+        <h3>团队共享</h3>
+        <p><code>~/.qmemory/shared.db</code> · 跨项目共识（接口额度、研究方法…）。</p>
+      </article>
+      <article class="dom">
+        <span class="w">w 0.4 · k 1</span>
+        <div class="dn">PROFILE</div>
+        <h3>个人偏好</h3>
+        <p><code>~/.qmemory/profile.db</code> · 跟着你走的那份「我」（回答风格、习惯）。</p>
+      </article>
+      <article class="dom">
+        <span class="w">w 0.9 · k 2</span>
+        <div class="dn">HARNESS</div>
+        <h3>宿主专属</h3>
+        <p><code>~/.qmemory/harness/&lt;id&gt;.db</code> · 由 <code>QMEMORY_HARNESS</code> 或 <code>harness:&lt;id&gt;</code> 显式指定才读。</p>
+      </article>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <h3>写：<code>--scope</code> 选库</h3>
+        <p class="note">默认 project → 项目库；<code>profile</code> / <code>shared</code> / <code>harness:id</code> → 用户级库</p>
+<pre class="code">qmemory init --domain inv
+qmemory add "…" --scope profile        <span class="c"># → ~/.qmemory/profile.db</span>
+qmemory add "…" --scope shared         <span class="c"># → ~/.qmemory/shared.db</span>
+qmemory add "…" --scope harness:dsh    <span class="c"># → harness/dsh.db</span>
+qmemory domains                        <span class="c"># 四层域：路径 / 节点 / 边</span></pre>
+      </div>
+      <div class="panel">
+        <h3>读：加权 RRF 合并</h3>
+        <p class="note">各域各自 recall → 加权 RRF → 逐行装进 900 字（放不下就停，不硬切）</p>
+<pre class="code">score = Σ w_kind / (60 + rank)     <span class="c"># w: 1.0 / 0.9 / 0.6 / 0.4</span>
+qmemory gate "问题" --cwd &lt;会话目录&gt;
+  <span class="c"># 1. [项]…  4. [宿]…  5. [摊]…  6. [我]…</span>
+qmemory search "问题" --scopes all     <span class="c"># 同一 RRF</span>
+qmemory promote K --to shared         <span class="c"># 提升到团队域，origin 记来源</span></pre>
+      </div>
+    </div>
+
+    <div class="callout"><b>守卫</b>　每库带 <code>meta.scope_kind</code>，写错库会被 <code>audit</code> 的 <code>scope-mismatch</code> 抓到；<code>gate_last</code> 永远落项目域（<code>qmemory last</code> 看上一轮注入了什么）；<code>scope.json</code> 可关层；<code>qmemory serve --scopes all</code> 在管理台里按域看星图 / 检索 / 写入。</div>
+  </section>
+
   <section id="starmap" class="reveal" aria-labelledby="starmap-title">
     <div class="kicker">STAR MAP</div>
     <h2 id="starmap-title">星图：每个亮度、每条边权，都能点开看公式</h2>
-    <p class="sub">用进废退：<code>hits</code> 每周 ×0.95（闲置越久越暗）；新鲜度半衰期 30 天；亮度 → 1..5 星（<code>stars = 1 + floor(brightness×5)</code>）。</p>
+    <p class="sub">用进废退：<code>hits</code> 每周 ×0.95（闲置越久越暗）；新鲜度半衰期 30 天；亮度 → 1..5 星（<code>stars = 1 + floor(brightness×5)</code>）。<strong>下面是一张直接能拖的真星图</strong>（qmemory serve 的管理台里是同一套手感的 Obsidian 式画布）。</p>
+
+    <div class="smdemo" aria-label="qMemory 星图交互演示">
+      <div class="smbar"><span><b>live demo</b> · 拖动节点 · 滚轮缩放 · 拖空白平移 · 悬停高亮邻居 · 点节点看详情</span><button class="copy" type="button" id="smreset">重置视角</button></div>
+      <div class="smwrap"><canvas id="smcan"></canvas><div id="smtip"></div></div>
+      <div class="smlegend">
+        <span><i style="background:#8b7cff"></i>judgment</span>
+        <span><i style="background:#3fd0c9"></i>fact</span>
+        <span><i style="background:#f2c66d"></i>entity</span>
+        <span><i style="background:#ff9f6e"></i>opinion</span>
+        <span><i style="background:#ff7d9c"></i>question</span>
+        <span style="margin-left:auto" id="smdetail">节点大小 = 亮度 · 线宽 = 边权（语义 / 张力 / 待解 / 共现）</span>
+      </div>
+    </div>
 
     <div class="two">
       <div class="panel">
@@ -376,7 +476,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
 
   <section id="metrics" class="reveal" aria-labelledby="metrics-title">
     <div class="kicker">METRICS</div>
-    <h2 id="metrics-title">6 个指标 + 星图健康度</h2>
+    <h2 id="metrics-title">7 个指标 + 星图健康度</h2>
     <p class="sub">每个指标都带着口径公式（代码里 <code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表，<code>qmemory bench</code> 复跑召回。</p>
     <div class="tablewrap">
       <table>
@@ -388,6 +488,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
           <tr><td><strong>过期未复员率</strong></td><td>as_of 早于 TTL 且 verdict=pending 的活跃节点数 / 带 as_of 的活跃节点数</td></tr>
           <tr><td><strong>边密度</strong></td><td>edges / nodes（同时给有效边占比 = weight&gt;0 的边 / 全部边）</td></tr>
           <tr><td><strong>涌现候选转化率</strong></td><td>accepted 候选 / (accepted + dismissed 候选)</td></tr>
+          <tr><td><strong>任务成功率</strong></td><td><code>jobs/runs.jsonl</code> 里 status=ok 的 run 数 / 全部 run 数（0 个 run → None）</td></tr>
         </tbody>
       </table>
     </div>
@@ -429,8 +530,8 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <table>
         <thead><tr><th></th><th>做</th><th>不做</th></tr></thead>
         <tbody>
-          <tr><td><strong>范围</strong></td><td>本地优先（SQLite + 文件快照）、DSH 薄壳插件</td><td>云托管、多 Provider 抽象</td></tr>
-          <tr><td><strong>记忆范围</strong></td><td>按 workspace / 项目一份 DB</td><td>global 跨项目记忆、多机同步</td></tr>
+          <tr><td><strong>范围</strong></td><td>本地优先（SQLite + 文件快照）、DSH 薄壳插件、<code>qmemory serve</code> 本地管理台</td><td>云托管、多 Provider 抽象</td></tr>
+          <tr><td><strong>记忆范围</strong></td><td>四层域：每个项目一份 DB + shared / profile / harness 用户级库（<code>--scope</code> 选库）</td><td>多机同步、云端共享</td></tr>
           <tr><td><strong>用途</strong></td><td>项目内记忆：投研 / 学习 / 创意</td><td>通用 agent 记忆大杂烩</td></tr>
           <tr><td><strong>依赖</strong></td><td>Python 标准库（0 第三方依赖）</td><td>为「多 Provider SDK」引入依赖</td></tr>
         </tbody>
@@ -465,6 +566,7 @@ qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
 qmemory use inv.pb --outcome accepted  <span class="c"># 采用 → hits+1</span>
 qmemory stat                            <span class="c"># 6 指标 + 健康度</span>
 qmemory export --dir memory             <span class="c"># 可观察的导出视图</span>
+qmemory serve --scopes all               <span class="c"># 本地管理台（星图可拖动）</span>
 qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图</span></pre>
       </div>
     </div>
@@ -494,11 +596,16 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory refresh</code></td><td>重算亮度 / 边权 / 星等</td></tr>
           <tr><td><code>qmemory emerge [scan]</code> · <code>accept &lt;id&gt;</code> · <code>dismiss &lt;id&gt;</code></td><td>涌现候选：扫描 / 接受 / 丢弃</td></tr>
           <tr><td><code>qmemory stat [--json]</code></td><td>量化总览（每指标带口径）</td></tr>
-          <tr><td><code>qmemory audit [run|list|waive &lt;fid&gt;]</code></td><td>审计台（9 条规则）</td></tr>
-          <tr><td><code>qmemory export --dir memory</code> · <code>import --dir memory</code></td><td>导出 / 回灌可观察视图</td></tr>
+          <tr><td><code>qmemory audit [run|list|waive &lt;fid&gt;]</code></td><td>审计台（12 条规则，含 <code>scope-mismatch</code> / <code>job-orphan</code>）</td></tr>
+          <tr><td><code>qmemory export --dir memory</code> · <code>import --dir memory</code></td><td>导出 / 回灌可观察视图（文件名带 key 短 hash）</td></tr>
           <tr><td><code>qmemory ui -o ui/index.html</code></td><td>单文件静态星图</td></tr>
           <tr><td><code>qmemory bench</code></td><td>复跑 benchmark</td></tr>
-          <tr><td><code>qmemory gate "&lt;本轮问题&gt;"</code> · <code>qmemory brief</code></td><td>DSH 插件用：每轮注入 / 首轮简报</td></tr>
+          <tr><td><code>qmemory domains</code> · <code>migrate-scope</code> · <code>promote K --to shared</code></td><td>四层域一览 / 0.2→0.3 迁移 / 提升到用户级域（<code>origin</code> 记来源）</td></tr>
+          <tr><td><code>qmemory search "…" --scopes all</code> · <code>add … --scope profile|shared|harness:id</code></td><td>跨域检索（加权 RRF）/ 按域选库写入</td></tr>
+          <tr><td><code>qmemory last</code></td><td>回合记忆栏：上一轮 <code>gate</code> 注入了什么</td></tr>
+          <tr><td><code>qmemory job add|list|tick|log|pause|resume|fanout</code></td><td>定时任务 / 派蜂（session 触发，无 daemon）</td></tr>
+          <tr><td><code>qmemory serve [--port 8765] [--read-only] [--scopes all]</code></td><td>本地管理台：总览 / Obsidian 式星图 / 检索 / 多域 / 系统（127.0.0.1 + token）</td></tr>
+          <tr><td><code>qmemory gate "&lt;本轮问题&gt;" --cwd &lt;会话目录&gt;</code> · <code>qmemory brief</code></td><td>DSH 插件用：按项目路由 / 首轮简报</td></tr>
         </tbody>
       </table>
     </div>
@@ -513,8 +620,12 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
         <p><code>qmemory/plugin/</code> 是一个 DSH 内核插件薄壳：每轮 <code>user/message</code> → <code>qmemory gate</code> → 注入「回想 + 一条规则」，会话首轮 → <code>qmemory brief</code>。会话开关就是 <code>AGENTS.md</code> 里的一行 <code>&lt;!-- qMemory:on --&gt;</code>（独立开关，也可用 <code>QMEMORY_MARK</code> 环境变量覆盖）。没装插件时，CLI 照常可用。</p>
       </details>
       <details>
+        <summary>多个项目之间怎么共享记忆？会不会串味？</summary>
+        <p>不会串味：每个项目只有自己的 <code>.qmemory/qMemory.db</code>（<code>project</code> 域）。要跨项目就显式写到用户级域：<code>--scope profile</code>（<code>~/.qmemory/profile.db</code>，个人）/ <code>--scope shared</code>（团队）/ <code>--scope harness:dsh</code>（宿主专属）。<code>qmemory gate --cwd &lt;会话目录&gt;</code> 只从当前项目的 <code>.qmemory</code> 接入，再把四层各自 recall 后用加权 RRF 合并，逐行装进 900 字；没有 <code>.qmemory</code> 的目录直接静默不注入。<code>qmemory domains</code> 看四层，<code>qmemory serve --scopes all</code> 在管理台里按域切星图 / 检索 / 写入。</p>
+      </details>
+      <details>
         <summary>数据存在哪里？会被提交到 git 吗？</summary>
-        <p>只在本项目的 <code>.qmemory/qMemory.db</code>（SQLite 单一真源）；<code>memory/</code> 只是 <code>qmemory export</code> 出来的可观察视图，删了可用一条命令重建。仓库的 <code>.gitignore</code> 已忽略 <code>.qmemory/</code>、<code>*.db</code> 与 <code>memory/</code>。</p>
+        <p>只在本项目的 <code>.qmemory/qMemory.db</code>（SQLite 单一真源）；<code>memory/</code> 只是 <code>qmemory export</code> 出来的可观察视图，删了可用一条命令重建。仓库的 <code>.gitignore</code> 已忽略 <code>.qmemory/</code>、<code>*.db</code> 与 <code>memory/</code>。用户级域在 <code>~/.qmemory/</code>（可用 <code>QMEMORY_HOME</code> 改）。</p>
       </details>
       <details>
         <summary>为什么强调「0 第三方依赖」？</summary>
@@ -526,11 +637,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.2.0</strong>。0.2 带来独立会话开关 <code>&lt;!-- qMemory:on --&gt;</code> 与默认库名 <code>qMemory.db</code>（旧 <code>qmemory.db</code> 自动迁移）。0.3 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口；0.4：投研模板扩展、<code>qmemory mcp</code> 薄适配、PyPI 发布。</p>
+        <p>当前 <strong>v0.5.0</strong>：0.3 多域（project/harness/shared/profile）+ 按项目路由，0.4 harness / jobs / fanout，0.5 <code>qmemory serve</code> 本地管理台 + <code>qmemory last</code> + <code>audit.log</code> sha 链。0.6 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口、PyPI / <code>qmemory mcp</code>。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（112 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
+        <p><code>python -m pytest -q</code>（150 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
       </details>
     </div>
   </section>
@@ -628,6 +739,229 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
   build();
   loop(0);
   window.addEventListener("resize", function () { build(); if (reduce) draw(); }, { passive: true });
+})();
+</script>
+<script>
+/* ---- 星图交互演示（Obsidian 手感：受力模拟 + 拖拽 + 缩放 + 平移 + 悬停高亮）---- */
+(function () {
+  var cv = document.getElementById("smcan");
+  if (!cv) return;
+  var ctx = cv.getContext("2d");
+  var tip = document.getElementById("smtip");
+  var detail = document.getElementById("smdetail");
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var KC = { judgment: "#8b7cff", fact: "#3fd0c9", entity: "#f2c66d", opinion: "#ff9f6e", question: "#ff7d9c" };
+  var EC = ["#8b7cff", "#ef7d7d", "#f2c66d", "#5a6690"]; /* 语义 / 张力 / 待解 / 共现 */
+  var raw = [
+    ["qm.switch", "judgment", 0.86], ["qm.scope", "judgment", 0.95], ["qm.serve", "judgment", 0.62],
+    ["qm.bench", "fact", 0.70], ["qm.zero_dep", "fact", 0.40], ["qm.last", "judgment", 0.45],
+    ["data.quota", "fact", 0.66], ["dsh.cwd", "fact", 0.38], ["me.conclusion", "opinion", 0.52],
+    ["inv.pb", "judgment", 0.92], ["inv.dcf", "judgment", 0.74], ["inv.margin", "judgment", 0.58],
+    ["inv.cycle", "opinion", 0.40], ["ent.moutai", "entity", 0.30], ["ask.margin", "question", 0.24]
+  ];
+  var rawE = [
+    ["qm.switch", "qm.scope", 0, 0.7], ["qm.scope", "qm.serve", 0, 0.8], ["qm.scope", "data.quota", 0, 0.6],
+    ["qm.serve", "qm.last", 0, 0.5], ["qm.bench", "qm.zero_dep", 0, 0.6], ["data.quota", "dsh.cwd", 1, 0.5],
+    ["me.conclusion", "inv.pb", 0, 0.4], ["inv.pb", "inv.dcf", 0, 0.8], ["inv.dcf", "inv.margin", 1, 0.5],
+    ["inv.pb", "inv.cycle", 1, 0.45], ["inv.margin", "ask.margin", 2, 0.5], ["ent.moutai", "inv.pb", 3, 0.25],
+    ["qm.scope", "dsh.cwd", 0, 0.4]
+  ];
+  var N = raw.map(function (r, i) {
+    var a = (i / raw.length) * Math.PI * 2;
+    return {
+      k: r[0], kind: r[1], b: r[2],
+      x: Math.cos(a) * 170 + (Math.random() - 0.5) * 40,
+      y: Math.sin(a) * 170 + (Math.random() - 0.5) * 40,
+      vx: 0, vy: 0, fx: null, fy: null
+    };
+  });
+  var by = {}; N.forEach(function (n) { by[n.k] = n; });
+  var E = rawE.map(function (r) { return { s: by[r[0]], t: by[r[1]], k: r[2], w: r[3] }; });
+
+  var W = 0, H = 0, view = { k: 1, tx: 0, ty: 0 };
+  var alpha = 1, sel = null, hover = null, drag = null;
+
+  function size() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var r = cv.getBoundingClientRect();
+    W = r.width || 900; H = r.height || 420;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    }
+    return dpr;
+  }
+  function fit() {
+    size();
+    var xs = N.map(function (n) { return n.x; }), ys = N.map(function (n) { return n.y; });
+    var minx = Math.min.apply(null, xs), maxx = Math.max.apply(null, xs);
+    var miny = Math.min.apply(null, ys), maxy = Math.max.apply(null, ys);
+    var w = Math.max(80, maxx - minx), h = Math.max(80, maxy - miny);
+    view.k = Math.max(0.35, Math.min(1.6, Math.min((W - 70) / w, (H - 70) / h)));
+    view.tx = W / 2 - ((minx + maxx) / 2) * view.k;
+    view.ty = H / 2 - ((miny + maxy) / 2) * view.k;
+  }
+  function step() {
+    var a = alpha;
+    for (var i = 0; i < N.length; i++) {
+      var p = N[i];
+      for (var j = i + 1; j < N.length; j++) {
+        var q = N[j], dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy;
+        if (d2 < 1) d2 = 1;
+        if (d2 > 50000) continue;
+        var d = Math.sqrt(d2), f = Math.min(1500 / d2, 4) * a;
+        dx /= d; dy /= d;
+        p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+      }
+    }
+    for (var e = 0; e < E.length; e++) {
+      var ed = E[e], dx2 = ed.t.x - ed.s.x, dy2 = ed.t.y - ed.s.y;
+      var dd = Math.sqrt(dx2 * dx2 + dy2 * dy2) + 0.01;
+      var L = 95 - ed.w * 35, f2 = (dd - L) * 0.02 * a;
+      dx2 /= dd; dy2 /= dd;
+      ed.s.vx += dx2 * f2; ed.s.vy += dy2 * f2;
+      ed.t.vx -= dx2 * f2; ed.t.vy -= dy2 * f2;
+    }
+    for (var m = 0; m < N.length; m++) {
+      var n = N[m];
+      if (n.fx != null) { n.x = n.fx; n.y = n.fy; n.vx = 0; n.vy = 0; continue; }
+      n.vx -= n.x * 0.0016 * a; n.vy -= n.y * 0.0016 * a;
+      n.vx *= 0.85; n.vy *= 0.85;
+      n.x += n.vx; n.y += n.vy;
+    }
+    alpha = Math.max(0, a * 0.992 - 0.0004);
+  }
+  function draw() {
+    var dpr = size();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var focus = sel || hover, set = null;
+    if (focus) {
+      set = {}; set[focus] = 1;
+      E.forEach(function (e) {
+        if (e.s.k === focus) set[e.t.k] = 1;
+        if (e.t.k === focus) set[e.s.k] = 1;
+      });
+    }
+    E.forEach(function (e) {
+      var hot = focus && (e.s.k === focus || e.t.k === focus);
+      ctx.globalAlpha = focus ? (hot ? 0.95 : 0.05) : 0.42;
+      ctx.strokeStyle = EC[e.k];
+      ctx.lineWidth = Math.max(0.5, 0.5 + e.w * 2.2);
+      ctx.beginPath();
+      ctx.moveTo(e.s.x * view.k + view.tx, e.s.y * view.k + view.ty);
+      ctx.lineTo(e.t.x * view.k + view.tx, e.t.y * view.k + view.ty);
+      ctx.stroke();
+    });
+    N.forEach(function (n) {
+      var sx = n.x * view.k + view.tx, sy = n.y * view.k + view.ty;
+      var r = (3.2 + 8 * n.b) * Math.max(0.7, Math.min(2.2, view.k));
+      ctx.globalAlpha = (set && !set[n.k]) ? 0.12 : 0.95;
+      ctx.fillStyle = KC[n.kind] || "#8b7cff";
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+      if (n.k === sel) {
+        ctx.globalAlpha = 1; ctx.lineWidth = 1.8; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+      }
+    });
+    ctx.globalAlpha = 1;
+    ctx.font = '11px ui-monospace,Menlo,Consolas,monospace';
+    ctx.textBaseline = "middle";
+    N.forEach(function (n) {
+      if (view.k < 0.6 && n.k !== sel && n.k !== hover) return;
+      if (set && !set[n.k]) return;
+      var sx = n.x * view.k + view.tx, sy = n.y * view.k + view.ty;
+      var r = (3.2 + 8 * n.b) * Math.max(0.7, Math.min(2.2, view.k));
+      ctx.fillStyle = n.k === sel ? "#e9edfb" : "#7a86ab";
+      ctx.fillText(n.k, sx + r + 5, sy);
+    });
+  }
+  function pick(mx, my) {
+    var best = null, bd = 1e9;
+    for (var i = 0; i < N.length; i++) {
+      var n = N[i], sx = n.x * view.k + view.tx, sy = n.y * view.k + view.ty;
+      var r = (3.2 + 8 * n.b) * Math.max(0.7, Math.min(2.2, view.k)) + 6;
+      var d2 = (mx - sx) * (mx - sx) + (my - sy) * (my - sy);
+      if (d2 <= r * r && d2 < bd) { bd = d2; best = n; }
+    }
+    return best;
+  }
+  function xy(ev) { var r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+
+  cv.addEventListener("wheel", function (ev) {
+    ev.preventDefault();
+    var m = xy(ev);
+    var k2 = Math.max(0.3, Math.min(4, view.k * Math.exp(-ev.deltaY * 0.0012)));
+    view.tx = m[0] - (m[0] - view.tx) * (k2 / view.k);
+    view.ty = m[1] - (m[1] - view.ty) * (k2 / view.k);
+    view.k = k2;
+    draw();
+  }, { passive: false });
+
+  cv.addEventListener("pointerdown", function (ev) {
+    var m = xy(ev), hit = pick(m[0], m[1]);
+    if (hit) { drag = { kind: "node", node: hit, moved: false, ox: m[0], oy: m[1] }; hit.fx = hit.x; hit.fy = hit.y; }
+    else { drag = { kind: "pan", moved: false, ox: m[0], oy: m[1], tx: view.tx, ty: view.ty }; }
+    try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    cv.classList.add("drag");
+    alpha = Math.max(alpha, 0.3);
+  });
+
+  cv.addEventListener("pointermove", function (ev) {
+    var m = xy(ev);
+    if (drag) {
+      if (Math.abs(m[0] - drag.ox) + Math.abs(m[1] - drag.oy) > 3) drag.moved = true;
+      if (drag.kind === "node") {
+        drag.node.fx = (m[0] - view.tx) / view.k;
+        drag.node.fy = (m[1] - view.ty) / view.k;
+        alpha = Math.max(alpha, 0.2);
+      } else {
+        view.tx = drag.tx + (m[0] - drag.ox);
+        view.ty = drag.ty + (m[1] - drag.oy);
+      }
+      draw(); return;
+    }
+    var hit = pick(m[0], m[1]);
+    hover = hit ? hit.k : null;
+    if (hit) {
+      tip.style.display = "block";
+      tip.style.left = (m[0] + 14) + "px";
+      tip.style.top = (m[1] + 10) + "px";
+      tip.textContent = hit.k + " · " + hit.kind + " · brightness " + hit.b.toFixed(2);
+      cv.style.cursor = "pointer";
+    } else { tip.style.display = "none"; cv.style.cursor = "grab"; }
+    draw();
+  });
+
+  function up() {
+    if (!drag) return;
+    var d = drag; drag = null;
+    cv.classList.remove("drag");
+    if (d.kind === "node") {
+      d.node.fx = null; d.node.fy = null;
+      if (!d.moved) {
+        sel = d.node.k;
+        var deg = 0;
+        E.forEach(function (e) { if (e.s.k === sel || e.t.k === sel) deg++; });
+        if (detail) detail.textContent = sel + " · " + d.node.kind + " · 亮度 " + d.node.b.toFixed(2) + " · 连边 " + deg + " 条";
+      }
+    }
+    draw();
+  }
+  cv.addEventListener("pointerup", up);
+  cv.addEventListener("pointercancel", up);
+  cv.addEventListener("pointerleave", function () {
+    if (!drag) { hover = null; tip.style.display = "none"; draw(); }
+  });
+
+  var rst = document.getElementById("smreset");
+  if (rst) rst.addEventListener("click", function () { fit(); draw(); });
+
+  fit();
+  if (reduce) { for (var k = 0; k < 220; k++) step(); alpha = 0; draw(); }
+  else {
+    (function loop() { if (alpha > 0.01) step(); draw(); window.requestAnimationFrame(loop); })();
+  }
+  window.addEventListener("resize", function () { fit(); draw(); }, { passive: true });
 })();
 </script>
 </body>
