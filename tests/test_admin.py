@@ -117,15 +117,19 @@ class TestAdmin(unittest.TestCase):
             srv2.server_close()
 
     def test_overview_scopes(self):
-        """QM-57：serve --scopes all → overview 里带每域 counts/health。"""
-        db2 = str(Path(self.tmp.name) / ".qmemory" / "shared.db")
+        """QM-57：serve --scopes all → overview 里带每域 counts/health（list_scopes 现场发现）。"""
+        import os
+        home = Path(self.tmp.name) / "home"
+        home.mkdir(parents=True, exist_ok=True)
+        old = os.environ.get("QMEMORY_HOME")
+        os.environ["QMEMORY_HOME"] = str(home)
+        db2 = str(home / "shared.db")
         s2 = Store(db2)
         s2.node_put("k.s", "共享一条", as_of="2026-12-20", falsified_by="x", scope="shared")
         s2.close()
         srv, _tok = admin.make_server(
             self.db, port=0, token="t-x",
-            scope_list=[{"kind": "project", "path": self.db},
-                        {"kind": "shared", "path": db2}])
+            scope_list=[{"kind": "project", "path": self.db}])
         port = srv.server_address[1]
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
@@ -137,9 +141,17 @@ class TestAdmin(unittest.TestCase):
             kinds = [x["kind"] for x in o["scopes"]]
             self.assertEqual(kinds, ["project", "shared"])
             self.assertEqual(o["scopes"][0]["counts"]["nodes"], 1)
+            # 按域检索：/api/search?domain=shared 只命中 shared
+            code, b2 = _req("http://127.0.0.1:%d/api/search?q=%s&domain=shared" % (port, urllib.parse.quote("共享")))
+            self.assertEqual(code, 200)
+            self.assertTrue(json.loads(b2))
         finally:
             srv.shutdown()
             srv.server_close()
+            if old is None:
+                os.environ.pop("QMEMORY_HOME", None)
+            else:
+                os.environ["QMEMORY_HOME"] = old
 
     def test_readonly_store(self):
         """QM-43：Store(readonly=True) 不走 _init_schema（不然 readonly 会炸）。"""

@@ -114,6 +114,16 @@ class Handler(BaseHTTPRequestHandler):
     def _st(self, readonly: bool = True) -> Store:
         return Store(self.server.qm["db"], readonly=readonly)  # type: ignore[attr-defined]
 
+    def _st_domain(self, kind: str, readonly: bool = True):
+        """按域 kind 打开对应库（project → 主库；shared/profile/harness:<id> → 用户级）。"""
+        k = (kind or "").strip()
+        if not k or k == "project":
+            return self._st(readonly=readonly)
+        for it in list_scopes(self.server.qm["db"]):  # type: ignore[attr-defined]
+            if it["kind"] == k:
+                return Store(it["path"], readonly=readonly)
+        return None
+
     # ── GET ─────────────────────────────────────────────────
     def do_GET(self):  # noqa: N802
         if not self._host_ok():
@@ -128,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/overview":
                 return self._overview()
             if u.path == "/api/graph":
-                st = self._st()
+                dom = (qs.get("domain") or [""])[0]
+                st = self._st_domain(dom) or self._st()
                 try:
                     return self._json(200, graph.star_map(st))
                 finally:
@@ -136,7 +147,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/search":
                 q = (qs.get("q") or [""])[0]
                 k = int((qs.get("k") or ["6"])[0] or 6)
-                st = self._st()
+                dom = (qs.get("domain") or [""])[0]
+                st = self._st_domain(dom) or self._st()
                 try:
                     # QM-46：只读路径不许 record_shown（写库）
                     return self._json(200, recall.recall(st, q, k=k, record_shown=False))
@@ -144,7 +156,8 @@ class Handler(BaseHTTPRequestHandler):
                     st.close()
             if u.path == "/api/node":
                 key = (qs.get("key") or [""])[0]
-                st = self._st()
+                dom = (qs.get("domain") or [""])[0]
+                st = self._st_domain(dom) or self._st()
                 try:
                     n = st.node_get(key)
                     if n is None:
@@ -184,8 +197,9 @@ class Handler(BaseHTTPRequestHandler):
             }
             sl = self.server.qm.get("scopes")  # type: ignore[attr-defined]
             if sl:
+                # 用 list_scopes 现场发现（含 harness/*.db），不止启动时 resolve 的那几个
                 sc_out = []
-                for it in sl:
+                for it in list_scopes(st.path):
                     try:
                         s2 = Store(it["path"], readonly=True)
                         try:
@@ -227,15 +241,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post_route(self, st: Store, path: str, body: dict):
         if path == "/api/add":
-            r = revise.remember(
-                st, body.get("claim") or "", key=body.get("key"), trigger=body.get("trigger"),
-                as_of=body.get("as_of"), falsified_by=body.get("falsified_by"),
-                scope=body.get("scope") or "project",
-                allow_missing=bool(body.get("allow_missing")))
-            graph.refresh(st)
-            trail.append(st.path, "admin.add", key=r["node"]["key"])
-            return self._json(200, {"ok": True, "key": r["node"]["key"],
-                                    "conflicts": r["conflicts"]})
+            dom = (body.get("domain") or "").strip()
+            use = st
+            scope_val = body.get("scope") or "project"
+            if dom and dom != "project":
+                s2 = self._st_domain(dom, readonly=False)
+                if s2 is not None:
+                    use = s2
+                    scope_val = dom
+            try:
+                r = revise.remember(
+                    use, body.get("claim") or "", key=body.get("key"), trigger=body.get("trigger"),
+                    as_of=body.get("as_of"), falsified_by=body.get("falsified_by"),
+                    scope=scope_val, allow_missing=bool(body.get("allow_missing")))
+                graph.refresh(use)
+                trail.append(use.path, "admin.add", key=r["node"]["key"])
+                return self._json(200, {"ok": True, "key": r["node"]["key"],
+                                        "domain": dom or "project",
+                                        "conflicts": r["conflicts"]})
+            finally:
+                if use is not st:
+                    use.close()
         if path == "/api/use":
             r = feedback.use(st, body.get("key") or "", body.get("outcome") or "accepted")
             graph.refresh(st)
@@ -280,6 +306,21 @@ def make_server(db_path, host: str = "127.0.0.1", port: int = 0, *,
               "hosts": hosts, "port": actual, "host": host,
               "scopes": list(scope_list) if scope_list else None}
     return srv, token
+
+
+def list_scopes(db_path) -> list[dict]:
+    """本机可见的域：project（当前库）+ ~/.qmemory/{shared,profile}.db + harness/*.db。"""
+    out = [{"kind": "project", "path": str(db_path)}]
+    home = config.home_dir()
+    for kind in ("shared", "profile"):
+        p = home / ("%s.db" % kind)
+        if p.exists():
+            out.append({"kind": kind, "path": str(p)})
+    hd = home / "harness"
+    if hd.is_dir():
+        for p in sorted(hd.glob("*.db")):
+            out.append({"kind": "harness:" + p.stem, "path": str(p)})
+    return out
 
 
 def _pidfile(db_path) -> Path:
@@ -430,6 +471,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;background:var(--card)}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:600}
 input[type=text]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;width:min(420px,100%)}
+select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12px;background:#fff;color:var(--ink)}
 button.act{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:12px}
 button.act:hover{border-color:var(--brand);color:var(--brand)}
 .gwrap{position:relative;width:100%;height:540px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab;touch-action:none}
@@ -452,6 +494,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:10px;paddi
   <button class="on" data-tab="overview">总览</button>
   <button data-tab="graph">星图</button>
   <button data-tab="search">检索</button>
+  <button data-tab="domains">多域</button>
   <button data-tab="system">系统</button>
 </nav>
 <main>
@@ -462,6 +505,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:10px;paddi
   </section>
   <section id="tab-graph">
     <div class="gctl">
+      <select id="f-domain" title="切换域"><option value="project">project</option></select>
       <select id="f-kind"><option value="">全部 kind</option><option>judgment</option><option>fact</option><option>entity</option><option>opinion</option><option>question</option></select>
       <select id="f-scope"><option value="">全部 scope</option></select>
       <select id="f-stage"><option value="active">active+settled</option><option value="">全部 stage</option></select>
@@ -477,12 +521,17 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:10px;paddi
     <div id="nodebox" style="margin-top:10px"></div>
   </section>
   <section id="tab-search">
-    <div class="row"><input id="q" type="text" placeholder="检索 qMemory …" value="">
+    <div class="row"><select id="s-domain"><option value="">project（当前库）</option></select><input id="q" type="text" placeholder="检索 qMemory …" value="">
       <button class="act" id="go">搜索</button></div>
     <div id="hits"></div>
     <h3 style="font-size:14px;margin:18px 0 6px">新增一条</h3>
     <div class="row"><input id="nclaim" type="text" placeholder="claim"><input id="nasof" type="text" placeholder="as_of YYYY-MM-DD" style="width:150px"><input id="nfals" type="text" placeholder="falsified_by"></div>
     <div class="row"><button class="act" id="addbtn">写入</button><span class="muted" id="addmsg"></span></div>
+  </section>
+  <section id="tab-domains">
+    <div class="row"><span class="muted">本机可见的域（project / harness / shared / profile）—— 各域独立 SQLite</span></div>
+    <div id="domaintable"></div>
+    <div class="legend">「看星图」把星图切到该域 · 「检索」把检索切到该域；「新增一条」写入当前检索选中的域</div>
   </section>
   <section id="tab-system"><pre id="sys"></pre></section>
 </main>
@@ -495,7 +544,7 @@ document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()
   document.querySelectorAll("nav button").forEach(x=>x.classList.remove("on"));
   document.querySelectorAll("main section").forEach(x=>x.classList.remove("on"));
   b.classList.add("on"); $("#tab-"+b.dataset.tab).classList.add("on");
-  if(b.dataset.tab==="graph") loadGraph(); else stopGraphLoop();
+  if(b.dataset.tab==="graph") loadGraph(); else if(b.dataset.tab==="domains") loadDomains(); else stopGraphLoop();
 }));
 async function jget(p){const r=await fetch(p);return r.json()}
 async function jpost(p,body){const r=await fetch(p,{method:"POST",headers:{"Content-Type":"application/json","X-QMemory-Token":TOKEN},body:JSON.stringify(body)});return r.json()}
@@ -523,6 +572,36 @@ async function loadOverview(){
 }
 let GDATA=null, GR=null, GV={k:1,tx:0,ty:0,fitted:false}, GAlpha=0, GActive=false, GRaf=0;
 let GSel=null, GHover=null, GDrag=null;
+let DOMS=[], GDOM="project";
+async function loadDomains(){
+  const d=await jget("/api/overview");
+  DOMS=(d.scopes&&d.scopes.length)?d.scopes:[{kind:"project",path:d.db,counts:d.counts,health:d.health}];
+  const fd=gEl("f-domain");
+  if(fd && fd.options.length<=1) DOMS.forEach(s=>{const o=document.createElement("option");o.value=s.kind;o.textContent=s.kind;fd.appendChild(o)});
+  const sd=gEl("s-domain");
+  if(sd && sd.options.length<=1) DOMS.forEach(s=>{const o=document.createElement("option");o.value=(s.kind==="project"?"":s.kind);o.textContent=s.kind;sd.appendChild(o)});
+  const box=gEl("domaintable"); if(!box) return;
+  let h='<table><thead><tr><th>域</th><th>节点</th><th>边</th><th>健康度</th><th>路径</th><th>操作</th></tr></thead><tbody>';
+  for(const s of DOMS){
+    const hh=s.health==null?"—":Number(s.health).toFixed(2);
+    h+='<tr><td><b>'+esc(s.kind)+'</b></td><td>'+esc(s.counts.nodes)+'</td><td>'+esc(s.counts.edges)+'</td><td>'+hh+'</td><td class="muted">'+esc(s.path||"")+'</td>'
+      +'<td><button class="act" data-g="'+esc(s.kind)+'">看星图</button> <button class="act" data-s="'+esc(s.kind)+'">检索</button></td></tr>';
+  }
+  box.innerHTML=h+'</tbody></table>';
+  box.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{setGDomain(b.dataset.g); document.querySelector('nav button[data-tab="graph"]').click();});
+  box.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{
+    const sd2=gEl("s-domain"); if(sd2) sd2.value=(b.dataset.s==="project"?"":b.dataset.s);
+    document.querySelector('nav button[data-tab="search"]').click();
+    const q=gEl("q"); if(q) q.focus();
+  });
+}
+function setGDomain(kind){
+  GDOM=kind||"project";
+  const fd=gEl("f-domain"); if(fd) fd.value=GDOM;
+  const fs=gEl("f-scope"); if(fs) fs.innerHTML='<option value="">全部 scope</option>';
+  GDATA=null; GR=null; GSel=null; GHover=null; GV.fitted=false;
+  if(gEl("tab-graph").classList.contains("on")) loadGraph();
+}
 const KC={judgment:"#4a7bff",fact:"#12a594",entity:"#8b5cf6",opinion:"#d97706",question:"#e0533d"};
 const EC={semantic:"#4a7bff",tension:"#e0533d",pending:"#d9a400",cooccur:"#b8c0cc"};
 function gEl(id){return document.getElementById(id)}
@@ -643,10 +722,11 @@ function gbind(){
     if(tip){if(hit){tip.style.display="block";tip.style.left=(m[0]+14)+"px";tip.style.top=(m[1]+10)+"px";tip.textContent=hit.key+" — "+(hit.claim||hit.title||"")}else{tip.style.display="none"}}
     c.style.cursor=hit?"pointer":"grab";
   });
-  const end=()=>{if(!GDrag)return;const d=GDrag;GDrag=null;if(d.kind==="node"){d.node.fx=null;d.node.fy=null;if(!d.moved){GSel=d.node.key;showNode(d.node.key)}}render()};
+  const end=()=>{if(!GDrag)return;const d=GDrag;GDrag=null;if(d.kind==="node"){d.node.fx=null;d.node.fy=null;if(!d.moved){GSel=d.node.key;showNode(d.node.key,GDOM)}}render()};
   c.addEventListener("pointerup",end);c.addEventListener("pointercancel",end);
   c.addEventListener("pointerleave",()=>{if(!GDrag){GHover=null;const t=gEl("gtip");if(t)t.style.display="none";render()}});
   ["f-kind","f-scope","f-stage"].forEach(id=>{const el=gEl(id);if(el)el.onchange=()=>applyFilters()});
+  const fd=gEl("f-domain"); if(fd) fd.onchange=()=>setGDomain(fd.value);
   const qs=gEl("g-search");if(qs)qs.oninput=()=>render();
   gEl("g-zoom-in").onclick=()=>zoomBy(1.25);
   gEl("g-zoom-out").onclick=()=>zoomBy(0.8);
@@ -658,25 +738,29 @@ function gloop(){if(!GActive)return;if(GAlpha>0.01)stepSim();render();GRaf=reque
 function startGraphLoop(){if(GActive)return;GActive=true;GRaf=requestAnimationFrame(gloop)}
 function stopGraphLoop(){GActive=false;if(GRaf)cancelAnimationFrame(GRaf)}
 async function loadGraph(){
-  if(!GDATA){GDATA=await jget("/api/graph");populateFilters();gbind()}
+  const fd=gEl("f-domain"); if(fd) GDOM=fd.value||"project";
+  if(!GDATA){GDATA=await jget("/api/graph?domain="+encodeURIComponent(GDOM));populateFilters();gbind()}
   if(!GR)applyFilters();else render();
   startGraphLoop();
 }
-async function showNode(key){
-  const d=await jget("/api/node?key="+encodeURIComponent(key)); const n=d.node;
+async function showNode(key,dom){
+  const qd=(dom && dom!=="project")?"&domain="+encodeURIComponent(dom):"";
+  const d=await jget("/api/node?key="+encodeURIComponent(key)+qd); const n=d.node;
   $("#nodebox").innerHTML='<div class="card"><b>'+esc(n.key)+'</b><div>'+esc(n.claim)+'</div><div class="muted">kind '+esc(n.kind)+' · stage '+esc(n.stage)+' · verdict '+esc(n.verdict)+' · as_of '+esc(n.as_of||"—")+' · falsified_by '+esc(n.falsified_by||"—")+' · 亮度 '+Number(n.brightness||0).toFixed(2)+' · hits '+n.hits+'/shown '+n.shown+'</div><div class="muted">边 '+((d.edges||[]).length)+' 条</div></div>';
 }
 async function doSearch(){
   const q=$("#q").value.trim(); if(!q) return;
-  const rows=await jget("/api/search?q="+encodeURIComponent(q)+"&k=8");
+  const sd=gEl("s-domain"); const dom=sd?sd.value:"";
+  const rows=await jget("/api/search?q="+encodeURIComponent(q)+"&k=8"+(dom?"&domain="+encodeURIComponent(dom):""));
   $("#hits").innerHTML=nodeTable(rows);
 }
 $("#go").onclick=doSearch; $("#q").addEventListener("keydown",e=>{if(e.key==="Enter")doSearch()});
 $("#addbtn").onclick=async()=>{
-  const r=await jpost("/api/add",{claim:$("#nclaim").value,as_of:$("#nasof").value,falsified_by:$("#nfals").value});
-  $("#addmsg").textContent=r.ok?("✅ 已写入 "+r.key):("❌ "+(r.error||""));
-  if(r.ok) loadOverview();
+  const sd=gEl("s-domain"); const dom=sd?sd.value:"";
+  const r=await jpost("/api/add",{claim:$("#nclaim").value,as_of:$("#nasof").value,falsified_by:$("#nfals").value,domain:dom});
+  $("#addmsg").textContent=r.ok?("✅ 已写入 "+r.key+(r.domain&&r.domain!=="project"?"（"+r.domain+"）":"")):("❌ "+(r.error||""));
+  if(r.ok){ loadOverview(); loadDomains(); }
 };
-(async()=>{await loadOverview(); const s=await jget("/api/system"); $("#sys").textContent=JSON.stringify(s,null,2);})();
+(async()=>{await loadOverview(); await loadDomains(); const s=await jget("/api/system"); $("#sys").textContent=JSON.stringify(s,null,2);})();
 </script></body></html>
 """
