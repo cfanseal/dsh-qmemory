@@ -516,8 +516,9 @@ def cmd_gate(args) -> int:
     scs = getattr(args, "scopes", None)
     if cwd or harness or scs:
         resolved = scopes.resolve(cwd or os.getcwd(), scopes=scs, harness=harness)
-        if not resolved:
-            return 0            # 没接入的项目（或没找到库）：静默，插件拿到空串就不注入
+        # 没接入的项目（没有 project 域）→ 静默：不因为 ~/.qmemory 里有 shared/profile 就注入
+        if not resolved or not any(r["kind"] == "project" for r in resolved):
+            return 0
         parts = scopes.open_scopes(resolved)
         try:
             txt = gate.turn_scoped(parts, args.query, k=getattr(args, "k", None))
