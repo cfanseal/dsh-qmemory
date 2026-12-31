@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "qMemory 记忆星图",
+    "description": "每轮把项目记忆的回想与一条规则注入代理上下文，并为每个会话在每个本地日发送一次记忆简报。正常注入仍保留在会话日志与模型历史里，但聊天视图默认隐藏这些气泡；失败提示仍然显示。它通过本机 qmemory CLI 读取工作区的 .qmemory/qMemory.db，仅在 AGENTS.md 含 qMemory:on 开关标记注释时启用；需要本机可用 Python 3.11+ 与 qmemory。记忆数据不会上传；运行日志见工作区的 .qmemory/qmemory_plugin.log。关掉该插件行后不再注入，也不再触发到期任务检查。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}

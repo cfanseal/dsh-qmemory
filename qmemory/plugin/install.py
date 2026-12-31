@@ -2,15 +2,16 @@
 r"""把 dsh-plugin-qMemory 装进一个 DSH profile。
 
 用法：
-    python plugin\install.py                 # 默认 profile=sdk
-    python plugin\install.py --profile sdk
-    python plugin\install.py --list
-    python plugin\install.py --dry
-    python plugin\install.py --disable      # 关掉（cordis.patch.yml disabled:true）
-    python plugin\install.py --enable
-    python plugin\install.py --uninstall
+    python qmemory\plugin\install.py                 # 默认 profile=$DSH_PROFILE，缺省 desktop
+    python qmemory\plugin\install.py --profile desktop
+    python qmemory\plugin\install.py --list
+    python qmemory\plugin\install.py --dry
+    python qmemory\plugin\install.py --disable      # 关掉（cordis.patch.yml disabled:true）
+    python qmemory\plugin\install.py --enable
+    python qmemory\plugin\install.py --uninstall
 
-装完要重启 DSH 宿主（插件不热重载）。
+装完要重启 DSH 宿主（脚本走文件拷贝，插件不热重载）。
+若用 DSH 插件页的 Add plugin 安装（link），重新启用该行即可触发 profile 重组。
 """
 import argparse
 import json
@@ -28,7 +29,12 @@ MARK = "# qMemory 插件开关（plugin/install.py --disable / --enable 写）"
 
 def dsh_home():
     return os.environ.get("DSH_HOME") or os.path.join(
-        os.path.expanduser("~"), ".robowork", "dsh-home")
+        os.path.expanduser("~"), ".dsh")
+
+
+def default_profile():
+    """环境里有 DSH_PROFILE 就用它；否则用桌面版最常见的 desktop。"""
+    return os.environ.get("DSH_PROFILE") or "desktop"
 
 
 def profiles_dir():
@@ -147,7 +153,7 @@ def uninstall(profile):
 
 def main():
     ap = argparse.ArgumentParser(description="安装 / 关闭 / 卸载 dsh-plugin-qMemory")
-    ap.add_argument("--profile", default="sdk")
+    ap.add_argument("--profile", default=default_profile())
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--disable", action="store_true")

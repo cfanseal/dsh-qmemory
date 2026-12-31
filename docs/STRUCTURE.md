@@ -15,7 +15,12 @@ qMemory/
 │       ├── cordis.patch.yml
 │       ├── package.json
 │       ├── lib/index.js
-│       └── install.py
+│       ├── client.js
+│       ├── install.py
+│       ├── locale/en.json · locale/zh.json
+│       ├── icon.svg
+│       ├── docs/DETAIL.md · docs/DETAIL.zh.md · docs/preview.svg
+│       └── README.md
 ├── tests/                # ④ 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
 ├── bench/                # ⑤ benchmark 数据：corpus / golden / golden_hard（+ README）
 ├── docs/                 # ⑥ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
@@ -43,7 +48,7 @@ qMemory/
 | 目录 | 放什么 | 不放什么 |
 |---|---|---|
 | `qmemory/core/` | 运行时代码（纯标准库） | 不写死路径、不读网络、不读用户数据 |
-| `qmemory/plugin/` | DSH 插件薄壳（JS / yml / Python 安装器） | 不放业务逻辑（全部经 `qmemory gate/brief` 调 Python） |
+| `qmemory/plugin/` | DSH 插件薄壳（JS / yml / Python 安装器 / 展示元数据） | 不放业务逻辑（全部经 `qmemory gate/brief` 调 Python） |
 | `tests/` | `test_*.py`（一个模块一个文件）+ `_base.py` 基类 | 不放数据文件；一律 `:memory:` 或 `tempfile` |
 | `bench/` | 基准语料与题集（JSONL） | 不放实现代码（实现在 `qmemory/core/bench.py`） |
 | `docs/` | 设计、口径、对照、目录规划、benchmark 结果 | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |

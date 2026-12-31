@@ -1,18 +1,41 @@
 {
   "name": "dsh-plugin-qMemory",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
-  "description": "dsh-qMemory 的 DSH 薄壳插件：每轮 user/message → qmemory gate（回想 + 一条规则）；会话首轮 → brief。会话开关为 AGENTS.md 的 <!-- qMemory:on -->",
+  "description": "qMemory 的 DSH 插件：每轮注入回想与一条规则、每会话每日简报；聊天视图默认隐藏正常注入气泡，只对 AGENTS.md 带 qMemory:on 开关的项目生效。",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
+    "./client": "./client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "locale",
+    "docs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "install.py",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.2"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   }
 }

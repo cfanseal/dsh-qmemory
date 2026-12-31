@@ -6,6 +6,7 @@
 import os
 import sys
 import unittest
+import json
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -50,6 +51,40 @@ class TestRepoLayout(unittest.TestCase):
             self.assertTrue((base / f).is_file(), "缺少插件文件：qmemory/plugin/%s" % f)
         yml = (base / "cordis.patch.yml").read_text(encoding="utf-8")
         self.assertIn("- id: qmemory", yml)
+
+    def test_plugin_display_metadata(self):
+        """DSH 插件展示三件套：engines/导出、双语 locale + 详情、图标/预览资源。"""
+        base = Path(ROOT, "qmemory", "plugin")
+        pkg = json.loads((base / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual(pkg.get("engines", {}).get("dsh"), "^0.4.0-rc.2")
+        for exp in ("./locale/*.json", "./icon", "./package.json"):
+            self.assertIn(exp, pkg.get("exports", {}))
+        for f in ("lib", "client.js", "locale", "docs", "cordis.patch.yml", "icon.svg", "install.py", "README.md"):
+            self.assertIn(f, pkg.get("files", []))
+        self.assertEqual(pkg.get("exports", {}).get("./client"), "./client.js")
+        client = pkg.get("dsh", {}).get("client", {})
+        self.assertEqual(client.get("platform"), "web")
+        self.assertIn("@deepseek-ai/dsh-client-ui-conversation", client.get("inject", []))
+        self.assertTrue((base / "client.js").is_file(), "缺少插件客户端半壳：client.js")
+        for loc, detail in (("en", "docs/DETAIL.md"), ("zh", "docs/DETAIL.zh.md")):
+            data = json.loads((base / "locale" / (loc + ".json")).read_text(encoding="utf-8"))
+            meta = data["meta"]
+            self.assertTrue(meta.get("title"))
+            self.assertTrue(meta.get("description"))
+            self.assertEqual(meta.get("detail"), detail)
+            doc = base / detail
+            self.assertTrue(doc.is_file(), "缺少详情文档：%s" % detail)
+            txt = doc.read_text(encoding="utf-8").strip()
+            self.assertEqual(len(txt.splitlines()), 1, "详情文档只应有一行特性图")
+            self.assertIn("preview.svg", txt)
+        for svg, cap in (("icon.svg", 256 * 1024), ("docs/preview.svg", 1024 * 1024)):
+            raw = (base / svg).read_bytes()
+            txt = raw.decode("utf-8")
+            self.assertLess(len(raw), cap)
+            for bad in ("<script", "<style", "<text", "foreignObject", "onload=", "onclick="):
+                self.assertNotIn(bad, txt)
+        preview = (base / "docs" / "preview.svg").read_text(encoding="utf-8")
+        self.assertIn('width="640" height="360" viewBox="0 0 640 360"', preview)
 
     def test_pyproject_entry_point(self):
         txt = Path(ROOT, "pyproject.toml").read_text(encoding="utf-8")

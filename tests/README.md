@@ -1,4 +1,4 @@
-﻿# tests/ · 单元测试
+# tests/ · 单元测试
 
 - 标准库 `unittest` 编写（**0 第三方依赖**），`pytest` 亦可直接跑
 - 全部用 `:memory:` SQLite 或 `tempfile`：**不写项目数据、不联网**
@@ -26,10 +26,15 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_bench.py` | `bench.py` | 5 | 读 JSONL、36 题 recall 阈值、hard 集阈值、表格、写 markdown |
 | `test_gate.py` | `gate.py` | 5 | turn 回想+规则、无命中、空 query、规则确定性、brief ≤500 字 |
 | `test_cli.py` | `cli.py` + `config.py` | 10 | 必填报错、逃生阀、全链路（add→search→link→use→stat→assert→verify→revise→audit→emerge→export→ui→gate→brief）、`--db` 前后置、错误码、旧库名迁移 |
-| `test_structure.py` | 包布局 / 本目录约定 | 10 | 顶层目录、包顶只有入口文件、`core/` 16 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位 |
+| `test_structure.py` | 包布局 / 本目录约定 | 11 | 顶层目录、包顶只有入口文件、`core/` 16 模块、`plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 在位、插件展示元数据齐全 |
+| `test_scope.py` | `scopes.py` | 21 | 四层域解析、harness 白名单、加权 RRF、scope 过滤、CLI `gate --cwd`、`promote`、scope-mismatch 审计 |
+| `test_jobs.py` | `jobs.py` | 6 | `--when` 解析、白名单、tick 幂等、pause/lock、job-orphan 审计、成功率与 fanout |
+| `test_admin.py` | `admin.py` | 9 | 总览/检索/节点 API、POST token、Host 校验、只读模式、多域与未知域 404 |
+| `test_plugin_install.py` | `install.py` | 1 | 卸载时保留 profile 里别人的 cordis 条目 |
+| `test_js_plugin.py` | `lib/index.js` | 1 | 跑 `tests/js/plugin.test.mjs`（无独立 node 时可用 DSH 自带 Node） |
 | `_base.py` | — | — | `StoreCase`：内存库 + `add()` 默认 `as_of`/`falsified_by`；把项目根加入 `sys.path` |
 
-**合计：150 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 5 条 `node --test`）。
+**合计：151 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 12 条 `node --test`）。
 
 > 测试的 import 路径：`from qmemory.core import recall`、`from qmemory.core.store import Store`
 > （`qmemory` 包顶只 re-export，实现在 `qmemory/core/`；插件在 `qmemory/plugin/`）。

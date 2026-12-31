@@ -1,4 +1,4 @@
-﻿# dsh-qMemory
+# dsh-qMemory
 
 **会自我校验、可量化的记忆星图** —— 面向「项目内记忆管理」的本地优先记忆层：投研 · 学习 · 创意。
 
@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **150 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 5 条） |
+| 单元测试 | **151 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 12 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -211,17 +211,25 @@ gate 各域各自 recall → 加权 RRF（`Σ w/(60+rank)`，w=project 1.0 / har
 
 ---
 
-## 8. DSH 插件（薄壳）
+## 8. DSH 插件（宿主 + 客户端薄壳）
 
-`qmemory/plugin/` 是 DSH 内核插件的薄壳（随包分发，无第三方依赖）：
+`qmemory/plugin/` 是 DSH 插件（随包分发，无第三方运行时依赖）：
 
+- 兼容：`engines.dsh = ^0.4.0-rc.2`；配置由 DSH 自带的 Schemastery 校验（拿不到 schema 时优雅退化，仍可运行）
+- 展示：`locale/en.json` + `locale/zh.json` + `icon.svg` + `docs/DETAIL*.md`（Plugin Manager 里显示标题、说明和详情页）
 - 会话开关：该会话 `AGENTS.md` 里有 `<!-- qMemory:on -->` 才启用（**qMemory 独立开关**，项目只需这一行；可用 `QMEMORY_MARK` 环境变量覆盖）
 - 路由（0.3）：`qmemory gate ... --cwd <session cwd>`，按项目找 `.qmemory/`；cwd 缺失 → fail-closed（不注入）
-- 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（自动消息，非用户提问）
-- 会话首轮 → `python -m qmemory brief`（幂等，落 `.qmemory/brief_sent.json`）
+- 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（role=user、`source.kind=qmemory` 的自动消息）
+- 聊天 UI：非 `user` 来源不进入待处理 steering 列表；`client.js` 再用 Conversation 的 `exclusive` 事件定义认领这些消息，**正常注入气泡不显示**；消息仍在会话日志与模型历史里，回放/fork 不受影响。子进程失败提示仍用 user 来源，仍然显示
+- 会话首轮 → `python -m qmemory brief`（每会话每个本地日最多一次；注入成功后才按项目落 `.qmemory/brief_sent.json`）
+- 日志 / brief 状态落**会话项目**的 `.qmemory/`（不再写进 profile 目录）；gate 节流按会话计，不跨会话互相抑制
+- 子进程失败时在本会话注入一次性提示（同会话/命令/错误不重复），详细原因写项目日志
+- 配置项（带默认值）：`enabled` · `gate` · `brief` · `inject` · `jobTick` · `gateEveryMs` · `jobTickMs` · `timeoutMs` · `root` · `python`；详见 [`qmemory/plugin/README.md`](qmemory/plugin/README.md)
 
 ```bash
-python qmemory/plugin/install.py --profile sdk   # 装到 profile（会改写 root / python 为本机路径）
+# 方式 A：DSH 插件页 → Add plugin → 选 qmemory/plugin（推荐，link 安装）
+# 方式 B：脚本装到 profile（会改写 root / python 为本机路径）
+python qmemory/plugin/install.py --profile desktop
 python qmemory/plugin/install.py --disable / --enable / --uninstall
 ```
 
@@ -237,6 +245,11 @@ python qmemory/plugin/install.py --disable / --enable / --uninstall
 - **专打** 检索 / 反馈 / 验证 / 审计 四维：mnemon 在审计稿里是 6 / 4 / 2 / 7，qMemory 的设计目标是 9+；
 - 详细 16 维对照（含「mnemon 分为审计稿评估、qMemory 分为设计目标/自评，非第三方评测」的说明）见
   [`docs/COMPARISON.md`](docs/COMPARISON.md)。
+
+> **2026-12-31 校正**：npm 上的 dsh-mnemon 最新已是 **1.0.12**，16 维分只对应旧的 1.0.8 内部审计，
+> 不能当作当前版本结论。现行对照见 [`docs/COMPARISON.md`](docs/COMPARISON.md) 的「公共信息核对」：
+> 作为通用记忆平台，mnemon 在可见性、按需检索、Provider/同步/技能生态和产品化上明显更完整；qMemory 只守
+> **可证伪的项目知识治理 + 本地轻量**这一条窄赛道，不在上面五个维度与它拼。
 
 ---
 
@@ -273,7 +286,7 @@ qMemory/
 │       ├── lib/index.js
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 150 个单元测试（18 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 151 个单元测试（19 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -295,7 +308,8 @@ qMemory/
 - **0.2**：独立会话开关 `<!-- qMemory:on -->`（不再依赖 qFrame）· 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移）
 - **0.3**：多域（profile / shared / project）+ 按项目路由（`gate --cwd`）；31 条审计缺陷清零（相关度下限、edge 不掩种子、rel 0.7…）
 - **0.4**：harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon、session/event 触发）· `fanout`
-- **0.5（当前）**：`qmemory serve` 本地管理台（只绑 127.0.0.1 + token + 只读模式）· 回合记忆栏 `qmemory last` · `audit.log` sha 链
+- **0.5**：`qmemory serve` 本地管理台（只绑 127.0.0.1 + token + 只读模式）· 回合记忆栏 `qmemory last` · `audit.log` sha 链
+- **0.5.1（当前）**：DSH 插件打磨 —— `engines.dsh` / 原生 Config schema、locale + 图标 + 详情页、项目级日志与 brief 状态、按会话节流、失败可见提示；Host 用 `source.kind=qmemory` 并配合 Client 半壳隐藏正常注入气泡（模型仍可见、回放不变）
 - **0.6**：星等/衰减的时间轴回放、`qmemory diff` 快照对比、embedding provider 插件接口、PyPI / MCP 适配
 
 ---
@@ -303,8 +317,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 150 passed
-python -m unittest discover -s tests      # 同样 150 个（标准库，无第三方依赖）
+python -m pytest -q                       # 151 passed
+python -m unittest discover -s tests      # 同样 151 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.5.0</span>
+    <span class="ver">v0.5.1</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
@@ -637,11 +637,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.5.0</strong>：0.3 多域（project/harness/shared/profile）+ 按项目路由，0.4 harness / jobs / fanout，0.5 <code>qmemory serve</code> 本地管理台 + <code>qmemory last</code> + <code>audit.log</code> sha 链。0.6 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口、PyPI / <code>qmemory mcp</code>。</p>
+        <p>当前 <strong>v0.5.1</strong>：0.3 多域（project/harness/shared/profile）+ 按项目路由，0.4 harness / jobs / fanout，0.5 <code>qmemory serve</code> 本地管理台 + <code>qmemory last</code> + <code>audit.log</code> sha 链。0.5.1 聚焦 DSH 插件打磨：Config schema、展示元数据/图标/详情页、项目级日志与 brief 状态、Client 半壳隐藏正常注入气泡（模型仍可见），以及 <code>source.kind=qmemory</code> 不进待处理 steering。0.6 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口、PyPI / <code>qmemory mcp</code>。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（150 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
+        <p><code>python -m pytest -q</code>（151 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
       </details>
     </div>
   </section>

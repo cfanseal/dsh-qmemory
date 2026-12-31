@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="qmbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1d2f"/>
+      <stop offset="1" stop-color="#14344f"/>
+    </linearGradient>
+    <radialGradient id="qmcore" cx="38%" cy="32%" r="72%">
+      <stop offset="0" stop-color="#fff3c9"/>
+      <stop offset="0.45" stop-color="#e7b45a"/>
+      <stop offset="1" stop-color="#b97f27"/>
+    </radialGradient>
+  </defs>
+  <rect x="24" y="24" width="592" height="312" rx="28" fill="url(#qmbg)"/>
+  <g fill="#bcd8ef" opacity="0.28">
+    <circle cx="78" cy="70" r="1.6"/>
+    <circle cx="128" cy="256" r="1.2"/>
+    <circle cx="562" cy="86" r="1.5"/>
+    <circle cx="520" cy="286" r="1.3"/>
+    <circle cx="470" cy="58" r="1"/>
+    <circle cx="96" cy="162" r="1"/>
+    <circle cx="408" cy="306" r="1.1"/>
+    <circle cx="566" cy="174" r="1"/>
+  </g>
+  <g fill="none" stroke="#8ab4d8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.62">
+    <path d="M302 80L387 122L387 222L302 264L217 222L217 122Z"/>
+    <path d="M302 172L217 122M302 172L387 122M302 172L302 264"/>
+    <path d="M387 222L452 292" stroke-width="3.2"/>
+  </g>
+  <path d="M302 172L217 222" fill="none" stroke="#d98b6a" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 9" opacity="0.8"/>
+  <circle cx="302" cy="172" r="44" fill="none" stroke="#d9a23b" stroke-width="1.6" opacity="0.35"/>
+  <circle cx="302" cy="172" r="27" fill="url(#qmcore)"/>
+  <g fill="#e9bd6c">
+    <circle cx="302" cy="80" r="7"/>
+    <circle cx="387" cy="122" r="6"/>
+    <circle cx="387" cy="222" r="6"/>
+    <circle cx="302" cy="264" r="7"/>
+    <circle cx="217" cy="222" r="5.5"/>
+    <circle cx="217" cy="122" r="5.5"/>
+    <circle cx="452" cy="292" r="5"/>
+  </g>
+  <g fill="#fff8e4">
+    <circle cx="302" cy="80" r="2.4"/>
+    <circle cx="387" cy="122" r="2"/>
+    <circle cx="387" cy="222" r="2"/>
+    <circle cx="302" cy="264" r="2.4"/>
+    <circle cx="217" cy="222" r="1.8"/>
+    <circle cx="217" cy="122" r="1.8"/>
+    <circle cx="302" cy="172" r="6.5"/>
+    <circle cx="452" cy="292" r="1.6"/>
+  </g>
+</svg>
