@@ -1,4 +1,4 @@
-# dsh-qMemory
+﻿# dsh-qMemory
 
 **会自我校验、可量化的记忆星图** —— 面向「项目内记忆管理」的本地优先记忆层：投研 · 学习 · 创意。
 
@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **139 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 5 条） |
+| 单元测试 | **147 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 5 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -273,7 +273,7 @@ qMemory/
 │       ├── lib/index.js
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 139 个单元测试（18 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 147 个单元测试（18 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -303,8 +303,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 139 passed
-python -m unittest discover -s tests      # 同样 139 个（标准库，无第三方依赖）
+python -m pytest -q                       # 147 passed
+python -m unittest discover -s tests      # 同样 147 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

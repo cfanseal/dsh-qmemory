@@ -82,6 +82,7 @@ def cmd_init(args) -> int:
         sj = scopes.init_project(os.getcwd(), domain=getattr(args, "domain", None))
         print("✅ 项目域：id=%s（%s）" % (sj.get("id"), os.path.join(os.getcwd(), ".qmemory")))
     st = _open(args)
+    _ensure_scope_kind(st, "project")
     c = st.counts()
     print("✅ qMemory 已就绪：%s" % st.path)
     print("   schema v%s ｜ 节点 %d ｜ 边 %d" % (st.schema_version(), c["nodes"], c["edges"]))
@@ -89,16 +90,55 @@ def cmd_init(args) -> int:
     return 0
 
 
+def _ensure_scope_kind(store, kind: str) -> None:
+    """QM-54：给库写 meta.scope_kind（audit 的 scope-mismatch 靠它才活）。"""
+    try:
+        if store.meta_get("scope_kind") is None:
+            store.meta_set("scope_kind", kind)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _open_scope_store(args):
+    """按 --scope 选**写入库**（QM-53）。
+
+    project / default → 当前项目库；shared / profile → 用户级库；
+    harness[:<id>] → ~/.qmemory/harness/<id>.db（id 缺省取 QMEMORY_HARNESS）。
+    """
+    sc = (getattr(args, "scope", None) or "default").strip()
+    if sc in ("default", "project"):
+        st = _open(args)
+        _ensure_scope_kind(st, "project")
+        return st, "project"
+    if sc in ("shared", "profile"):
+        p = config.home_dir() / ("%s.db" % sc)
+        st = Store(p)
+        _OPENED.append(st)
+        _ensure_scope_kind(st, sc)
+        return st, sc
+    if sc == "harness" or sc.startswith("harness:"):
+        hid = sc.split(":", 1)[1].strip() if ":" in sc else (config.harness_id() or "")
+        if not hid:
+            raise ValueError("--scope harness 需要 QMEMORY_HARNESS 或写 harness:<id>")
+        p = config.harness_db(hid)
+        st = Store(p)
+        _OPENED.append(st)
+        _ensure_scope_kind(st, "harness:" + hid)
+        return st, "harness:" + hid
+    raise ValueError("未知 --scope：%r（project / shared / profile / harness:<id>）" % sc)
+
+
 def cmd_add(args) -> int:
-    st = _open(args)
+    st, scope_val = _open_scope_store(args)
     res = revise.remember(
         st, args.claim, key=args.key, kind=args.kind, title=args.title, body=args.body,
         trigger=args.trigger, tags=args.tags, entities=args.entities, as_of=args.as_of,
-        falsified_by=args.falsified_by, scope=args.scope, allow_missing=args.no_falsified,
+        falsified_by=args.falsified_by, scope=scope_val, allow_missing=args.no_falsified,
     )
     n = res["node"]
-    print("✅ 写入 %s（kind=%s · stage=%s · escape=%d）" % (
-        n["key"], n["kind"], n["stage"], n.get("escape_flag") or 0))
+    print("✅ 写入 %s（kind=%s · stage=%s · scope=%s · escape=%d）" % (
+        n["key"], n["kind"], n["stage"], scope_val, n.get("escape_flag") or 0))
+    print("   库：%s" % st.path)
     print("   claim: %s" % n["claim"])
     if res["escape"]:
         print("   ⚠ 逃生阀：缺 as_of / falsified_by（已记 escape=1 留痕）")
@@ -106,7 +146,7 @@ def cmd_add(args) -> int:
         print("   ⚠ 相似节点 %s（%.2f）%s —— 若冲突请 qmemory revise" % (
             c["key"], c["similarity"], c["claim"]))
     graph.refresh(st)
-    trail.append(st.path, "add", key=n["key"], scope=n.get("scope"))
+    trail.append(st.path, "add", key=n["key"], scope=scope_val)
     st.close()
     return 0
 
@@ -137,18 +177,22 @@ def cmd_search(args) -> int:
     if scs:
         resolved = scopes.resolve(os.getcwd(), scopes=scs)
         parts = scopes.open_scopes(resolved)
-        rows = []
+        per_rows = []
         try:
             for kind, st in parts:
-                for r in recall.recall(st, args.query, k=args.k, include_inactive=args.all,
-                                       record_shown=not args.no_shown):
-                    r = dict(r)
-                    r["domain"] = kind
-                    rows.append(r)
+                rr = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
+                                   record_shown=not args.no_shown,
+                                   scope=scopes.allowed_scope(kind))
+                per_rows.append((kind, rr))
         finally:
             scopes.close_scopes(parts)
-        rows.sort(key=lambda r: -r["score"])
-        rows = rows[: args.k]
+        # QM-56：跨域合并走加权 RRF（与 gate 同一函数），不再按 raw score 排
+        rows = []
+        for rrf_score, kind, r in scopes.rrf_merge(per_rows, k=args.k):
+            d = dict(r)
+            d["domain"] = kind
+            d["rrf"] = round(rrf_score, 6)
+            rows.append(d)
     else:
         st = _open(args)
         rows = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
@@ -477,8 +521,11 @@ def cmd_gate(args) -> int:
         parts = scopes.open_scopes(resolved)
         try:
             txt = gate.turn_scoped(parts, args.query, k=getattr(args, "k", None))
-            _write_gate_last(resolved[0]["path"], args.query, txt,
-                             [r["kind"] for r in resolved])
+            # QM-55：gate_last 永远写项目域（resolved 顺序里 harness 在 project 前面，别写错）
+            proj = next((r for r in resolved if r["kind"] == "project"), None)
+            if proj is not None:
+                _write_gate_last(proj["path"], args.query, txt,
+                                 [r["kind"] for r in resolved])
         finally:
             scopes.close_scopes(parts)
         print(txt)
@@ -564,6 +611,10 @@ def cmd_job(args) -> int:
 def cmd_serve(args) -> int:
     """（0.5）本地管理台：qmemory serve → http://127.0.0.1:8765/"""
     from . import admin
+    scope_list = None
+    if getattr(args, "scopes", None):
+        scope_list = scopes.resolve(getattr(args, "cwd", None) or os.getcwd(),
+                                    scopes=args.scopes)
     return admin.serve(
         db_path=config.resolve_db(getattr(args, "db", None)),
         host=getattr(args, "host", None) or "127.0.0.1",
@@ -574,6 +625,7 @@ def cmd_serve(args) -> int:
         open_browser=bool(getattr(args, "open", False)),
         detach=bool(getattr(args, "detach", False)),
         stop=bool(getattr(args, "stop", False)),
+        scope_list=scope_list,
     )
 
 
@@ -624,6 +676,7 @@ def cmd_migrate_scope(args) -> int:
                 continue
             target = config.home_dir() / ("%s.db" % sc)
             ts = Store(target)
+            _ensure_scope_kind(ts, sc)
             ts.node_put(
                 n["key"], n["claim"], kind=n["kind"], title=n["title"], body=n["body"],
                 trigger=n["trigger"], tags=n["tags"], entities=n["entities"],
@@ -635,6 +688,7 @@ def cmd_migrate_scope(args) -> int:
             st.conn.execute("DELETE FROM nodes WHERE key=?", (n["key"],))
             moved[sc] += 1
         st.conn.commit()
+    _ensure_scope_kind(st, "project")
     st.close()
     print("migrate-scope：default→project %d 条；搬到用户级库 shared %d / profile %d" % (
         n1, moved["shared"], moved["profile"]))
@@ -849,6 +903,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--detach", action="store_true",
                     help="后台 detached 启动（不挂会话/job；pid 落 .qmemory/serve.pid）")
     sp.add_argument("--stop", action="store_true", help="停掉 --detach 起的那个 serve")
+    sp.add_argument("--scopes", default=None,
+                    help="多域总览：project,shared,profile,harness,all（总览里每域一张卡）")
     sp.set_defaults(func=cmd_serve)
 
     return p

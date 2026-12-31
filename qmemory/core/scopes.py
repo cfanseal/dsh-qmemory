@@ -110,3 +110,36 @@ def default_weights() -> dict:
 
 def default_k() -> dict:
     return dict(K)
+
+
+def allowed_scope(kind):
+    """某个域的库读的时候只收哪些 scope 的节点（QM-53：防跨 scope 混读）。
+
+    - project 库 → 只收 project / default（老数据 default 视同 project）
+    - shared / profile → 只收同名 scope
+    - harness → None（独立 harness 库，都是它自己的）
+    """
+    k = str(kind).split(":")[0]
+    if k == "project":
+        return ("project", "default")
+    if k == "harness":
+        return None
+    return (k,)
+
+
+def rrf_merge(scoped_rows, weights=None, k=None):
+    """加权 RRF 合并：score = w_kind / (60 + rank)（QM-42 写死的这一版）。
+
+    scoped_rows: [(kind, [row, ...]), ...] —— 每个域 recall 的结果（已按域内顺序排好）。
+    返回 [(rrf_score, kind, row), ...]，按分高→低；gate 与 `search --scopes` 共用（QM-56）。
+    """
+    w = dict(WEIGHTS)
+    w.update(weights or {})
+    out = []
+    for kind, rows in (scoped_rows or []):
+        base = str(kind).split(":")[0]
+        ww = float(w.get(base, 0.5))
+        for i, r in enumerate(rows or [], 1):
+            out.append((ww / (60.0 + i), kind, r))
+    out.sort(key=lambda x: (-x[0], str(x[2].get("key", ""))))
+    return out if k is None else out[:int(k)]

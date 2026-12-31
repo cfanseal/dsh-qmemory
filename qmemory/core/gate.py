@@ -41,7 +41,7 @@ def _line(i: int, kind: str, r: dict, claim_max: int = CLAIM_MAX) -> str:
     claim = (r.get("claim") or "").replace("\n", " ")
     if len(claim) > claim_max:
         claim = claim[:claim_max] + "…"
-    tag = scopes.TAGS.get(kind, "?")
+    tag = scopes.TAGS.get(str(kind).split(":")[0], "?")
     return "%d. [%s][%s] %s (%.2f) %s" % (
         i, tag, r.get("kind"), r["key"], float(r.get("score") or 0), claim)
 
@@ -65,16 +65,17 @@ def turn_scoped(scoped, query: str = "", *, k: int | None = None,
     w.update(weights or {})
 
     counts: dict[str, dict] = {}
-    collected: list[tuple[float, str, dict]] = []
+    per_rows = []
     for kind, st in (scoped or []):
         c = st.counts()
         counts[kind] = c
-        if not q:
-            continue
-        rows = recall_mod.recall(st, q, k=per.get(kind, 2), record_shown=True)
-        for i, r in enumerate(rows, 1):
-            collected.append((w.get(kind, 0.5) / (60.0 + i), kind, r))
-    collected.sort(key=lambda x: (-x[0], x[2]["key"]))
+        rows = []
+        if q:
+            # QM-53：project 库只收 scope=project/default；别的域只收同名 scope
+            rows = recall_mod.recall(st, q, k=per.get(kind, 2), record_shown=True,
+                                     scope=scopes.allowed_scope(kind))
+        per_rows.append((kind, rows))
+    collected = scopes.rrf_merge(per_rows, weights=w)   # QM-56：与 search --scopes 共用 RRF
 
     if collected:
         head = "【qMemory 回想】" + q[:60]
@@ -85,7 +86,7 @@ def turn_scoped(scoped, query: str = "", *, k: int | None = None,
     due = 0
     for _kind, st in (scoped or []):
         due += len(verify.due_assertions(st, t))
-    tags = " · ".join("%s:%d" % (scopes.TAGS.get(kd, kd), counts[kd]["nodes"])
+    tags = " · ".join("%s:%d" % (scopes.TAGS.get(str(kd).split(":")[0], kd), counts[kd]["nodes"])
                       for kd in counts) or "0"
     footer = "（记忆 %s · 到期断言 %d · 记法：qmemory search / add / use / verify）" % (tags, due)
 

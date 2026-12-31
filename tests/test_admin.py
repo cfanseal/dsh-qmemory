@@ -116,6 +116,31 @@ class TestAdmin(unittest.TestCase):
             srv2.shutdown()
             srv2.server_close()
 
+    def test_overview_scopes(self):
+        """QM-57：serve --scopes all → overview 里带每域 counts/health。"""
+        db2 = str(Path(self.tmp.name) / ".qmemory" / "shared.db")
+        s2 = Store(db2)
+        s2.node_put("k.s", "共享一条", as_of="2026-12-20", falsified_by="x", scope="shared")
+        s2.close()
+        srv, _tok = admin.make_server(
+            self.db, port=0, token="t-x",
+            scope_list=[{"kind": "project", "path": self.db},
+                        {"kind": "shared", "path": db2}])
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            code, body = _req("http://127.0.0.1:%d/api/overview" % port)
+            self.assertEqual(code, 200)
+            o = json.loads(body)
+            self.assertIn("scopes", o)
+            kinds = [x["kind"] for x in o["scopes"]]
+            self.assertEqual(kinds, ["project", "shared"])
+            self.assertEqual(o["scopes"][0]["counts"]["nodes"], 1)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_readonly_store(self):
         """QM-43：Store(readonly=True) 不走 _init_schema（不然 readonly 会炸）。"""
         st = Store(self.db, readonly=True)

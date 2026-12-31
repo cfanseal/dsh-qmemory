@@ -182,6 +182,23 @@ class Handler(BaseHTTPRequestHandler):
                         for n in top],
                 "recent_uses": st.use_list(limit=8),
             }
+            sl = self.server.qm.get("scopes")  # type: ignore[attr-defined]
+            if sl:
+                sc_out = []
+                for it in sl:
+                    try:
+                        s2 = Store(it["path"], readonly=True)
+                        try:
+                            sc_out.append({
+                                "kind": it["kind"], "path": str(it["path"]),
+                                "counts": s2.counts(),
+                                "health": score.report(s2).get("health"),
+                            })
+                        finally:
+                            s2.close()
+                    except Exception:  # noqa: BLE001
+                        continue
+                out["scopes"] = sc_out
             return self._json(200, out)
         finally:
             st.close()
@@ -248,7 +265,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(db_path, host: str = "127.0.0.1", port: int = 0, *,
-                readonly: bool = False, token: str | None = None):
+                readonly: bool = False, token: str | None = None,
+                scope_list=None):
     """建服务（不 serve）：返回 (srv, token)。测试里用它 bind 0 端口。"""
     token = _token_from(token)
     if port:
@@ -259,7 +277,8 @@ def make_server(db_path, host: str = "127.0.0.1", port: int = 0, *,
     if host not in ("127.0.0.1", "localhost", "::1"):
         hosts.add(host)
     srv.qm = {"db": str(db_path), "token": token, "readonly": bool(readonly),
-              "hosts": hosts, "port": actual, "host": host}
+              "hosts": hosts, "port": actual, "host": host,
+              "scopes": list(scope_list) if scope_list else None}
     return srv, token
 
 
@@ -362,14 +381,15 @@ def _detach_stop(db_path) -> int:
 def serve(db_path, host: str = "127.0.0.1", port: int = 8765, *,
           readonly: bool = False, token: str | None = None,
           cwd: str | None = None, open_browser: bool = False,
-          detach: bool = False, stop: bool = False) -> int:
+          detach: bool = False, stop: bool = False, scope_list=None) -> int:
     if stop:
         return _detach_stop(db_path)
     if detach:
         return _detach_launch(db_path, host, port, readonly, token)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("⚠ 绑定到非 loopback（%s）—— 请确认网络环境可信" % host)
-    srv, tok = make_server(db_path, host, port, readonly=readonly, token=token)
+    srv, tok = make_server(db_path, host, port, readonly=readonly, token=token,
+                           scope_list=scope_list)
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "::") else host,
                              srv.server_address[1])
     print("qMemory 管理台：%s" % url)
@@ -491,6 +511,13 @@ async function loadOverview(){
   const c=d.counts;
   $("#cards").innerHTML=[["节点",c.nodes],["边",c.edges],["采用",c.uses],["断言",c.asserts],["候选",c.candidates],["审计发现",c.findings],["到期断言",d.due],["健康度",d.health==null?"—":Number(d.health).toFixed(2)]]
     .map(x=>'<div class="card"><b>'+esc(x[1])+'</b><span>'+x[0]+'</span></div>').join("");
+  if(d.scopes && d.scopes.length){
+    const order={project:1,harness:2,shared:3,profile:4};
+    d.scopes.slice().sort((a,b)=>(order[a.kind]||9)-(order[b.kind]||9)).forEach(s=>{
+      const h=s.health==null?"—":Number(s.health).toFixed(2);
+      $("#cards").insertAdjacentHTML("beforeend",'<div class="card" style="border-left:3px solid var(--brand)"><b>'+esc(s.counts.nodes)+'</b><span>'+esc(s.kind)+' · 边 '+esc(s.counts.edges)+' · 健康 '+h+'</span></div>');
+    });
+  }
   $("#top").innerHTML=nodeTable(d.top.map(n=>Object.assign({claim:n.title||n.key},n)));
   $("#uses").innerHTML=(d.recent_uses||[]).map(u=>'<div class="muted">'+esc(u.used_at)+' · '+esc(u.key)+' · '+esc(u.outcome)+'</div>').join("")||'<div class="muted">（无）</div>';
 }
