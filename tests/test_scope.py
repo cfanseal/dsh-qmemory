@@ -186,6 +186,31 @@ class TestGateScoped(unittest.TestCase):
             self.assertEqual(out.getvalue().strip(), "")
 
 
+class TestPromote(unittest.TestCase):
+    def test_promote_to_shared(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            base = Path(d)
+            proj = _mkproj(base)
+            old_home = os.environ.get("QMEMORY_HOME")
+            os.environ["QMEMORY_HOME"] = str(base / "home")
+            try:
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    rc = cli.main(["--db", str(proj / ".qmemory" / "qMemory.db"),
+                                   "promote", "k.proj", "--to", "shared"])
+                self.assertEqual(rc, 0)
+                with Store(base / "home" / "shared.db", readonly=True) as st:
+                    n = st.node_get("k.proj")
+                    self.assertIsNotNone(n)
+                    self.assertEqual(n["scope"], "shared")
+                    self.assertTrue(str(n.get("origin") or "").startswith("project:"))
+            finally:
+                if old_home is None:
+                    os.environ.pop("QMEMORY_HOME", None)
+                else:
+                    os.environ["QMEMORY_HOME"] = old_home
+
+
 class TestMigrateScope(unittest.TestCase):
     def test_default_becomes_project(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

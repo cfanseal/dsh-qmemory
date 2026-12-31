@@ -64,7 +64,8 @@ class TestRepoLayout(unittest.TestCase):
 
     def test_docs_present(self):
         for f in ("DESIGN.md", "METRICS.md", "COMPARISON.md", "STRUCTURE.md",
-                  "BENCHMARK.md", "BENCHMARK_hard.md"):
+                  "BENCHMARK.md", "BENCHMARK_hard.md",
+                  "DESIGN_SCOPES.md", "DESIGN_SCOPES_PLUS.md", "DESIGN_ADMIN_UI.md"):
             self.assertTrue(Path(ROOT, "docs", f).is_file(), "缺少文档：%s" % f)
 
     def test_runtime_dirs_gitignored(self):

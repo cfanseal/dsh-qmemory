@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sessionEnabled, routeOf, QMEMORY_MARK, version } from "../../qmemory/plugin/lib/index.js";
+import { sessionEnabled, routeOf, QMEMORY_MARK, version, projectDbExists } from "../../qmemory/plugin/lib/index.js";
 
 test("QM-12：fail-closed —— 没 cwd / 空 session 都返回 false", () => {
   assert.equal(sessionEnabled(null), false);
@@ -35,4 +35,14 @@ test("routeOf：没有 cwd → enabled=false", () => {
 test("QM-34：开关常量是 <!-- qMemory:on -->", () => {
   assert.equal(QMEMORY_MARK, "<!-- qMemory:on -->");
   assert.match(version, /^\d+\.\d+\.\d+$/);
+});
+
+test("QM-32：job tick 只在有 .qmemory/qMemory.db 的项目里跑", () => {
+  const d = mkdtempSync(join(tmpdir(), "qmtick-"));
+  assert.equal(projectDbExists(d), false);
+  mkdirSync(join(d, ".qmemory"), { recursive: true });
+  writeFileSync(join(d, ".qmemory", "qMemory.db"), "", "utf8");
+  const sub = join(d, "x", "y");
+  mkdirSync(sub, { recursive: true });
+  assert.equal(projectDbExists(sub), true);
 });

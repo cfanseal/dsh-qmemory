@@ -15,7 +15,7 @@ from typing import Any, Iterable
 from . import config
 from .util import now_iso, sha1_short, to_date
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"   # 0.5：nodes 加 origin 列（QM-24 promote 的来源）
 
 KINDS = ("judgment", "fact", "entity", "opinion", "question")
 STAGES = ("active", "settled", "superseded", "retired")
@@ -49,6 +49,7 @@ DDL = (
         revise_count INTEGER NOT NULL DEFAULT 0,
         supersedes TEXT,
         superseded_by TEXT,
+        origin TEXT,
         escape_flag INTEGER NOT NULL DEFAULT 0,
         brightness REAL NOT NULL DEFAULT 0,
         stars INTEGER NOT NULL DEFAULT 1,
@@ -128,7 +129,7 @@ DDL = (
 _NODE_UPDATABLE = {
     "kind", "scope", "title", "claim", "body", "trigger", "tags", "entities",
     "stage", "as_of", "falsified_by", "verdict", "hits", "shown", "rejected",
-    "last_used", "revise_count", "supersedes", "superseded_by", "escape_flag",
+    "last_used", "revise_count", "supersedes", "superseded_by", "origin", "escape_flag",
     "brightness", "stars", "degree", "created_at", "updated_at",
 }
 
@@ -168,10 +169,19 @@ class Store:
         with self.conn:
             for stmt in DDL:
                 self.conn.execute(stmt)
+            # v1 → v2 迁移：老库没有 origin 列就补上（幂等）
+            cols = {r[1] for r in self.conn.execute("PRAGMA table_info(nodes)").fetchall()}
+            if "origin" not in cols:
+                self.conn.execute("ALTER TABLE nodes ADD COLUMN origin TEXT")
             self.conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', ?)",
                 (SCHEMA_VERSION,),
             )
+            row = self.conn.execute(
+                "SELECT value FROM meta WHERE key='schema_version'").fetchone()
+            if row and str(row[0]) != str(SCHEMA_VERSION):
+                self.conn.execute(
+                    "UPDATE meta SET value=? WHERE key='schema_version'", (SCHEMA_VERSION,))
             self.conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES('created_at', ?)",
                 (now_iso(),),
@@ -227,6 +237,7 @@ class Store:
         verdict: str | None = None,
         scope: str | None = None,
         supersedes: str | None = None,
+        origin: str | None = None,
         escape: bool | None = None,
     ) -> dict:
         """写入一条知识。已存在时：只覆盖显式传入（非 None）的字段。"""
@@ -259,8 +270,8 @@ class Store:
         if old is None:
             self.conn.execute(
                 "INSERT INTO nodes(key, kind, scope, title, claim, body, trigger, tags, entities,"
-                " stage, as_of, falsified_by, verdict, supersedes, escape_flag, created_at, updated_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " stage, as_of, falsified_by, verdict, supersedes, origin, escape_flag, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     key,
                     kind or "judgment",
@@ -276,6 +287,7 @@ class Store:
                     falsified_by or "",
                     verdict or "pending",
                     supersedes,
+                    origin,
                     1 if escape else 0,
                     now,
                     now,
@@ -288,6 +300,7 @@ class Store:
                 ("body", body), ("trigger", trigger), ("tags", _tag(tags)),
                 ("entities", _tag(entities)), ("stage", stage), ("as_of", _date(as_of)),
                 ("falsified_by", falsified_by), ("verdict", verdict), ("supersedes", supersedes),
+                ("origin", origin),
             ):
                 if val is not None:
                     sets.append("%s=?" % col)

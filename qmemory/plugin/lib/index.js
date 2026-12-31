@@ -28,9 +28,11 @@ let PY = "python";
 let LOG = "";
 let HOOKS_BOUND = false;
 let lastGateAt = 0;
-const CFG = { gate: true, brief: true, inject: true };
+const CFG = { gate: true, brief: true, inject: true, jobTick: true };
 const _enCache = new Map();
 const _briefSent = new Set();
+const JOB_TICK_MS = 60000;
+let lastJobTickAt = 0;
 
 function _log(s) {
   try {
@@ -203,6 +205,34 @@ export function maybeBrief(sid, agent, cwd) {
   return tryInject(txt, agent);
 }
 
+/** 向上找项目库（.qmemory/qMemory.db）—— job tick 只在有库的项目里跑（不建空库）。 */
+export function projectDbExists(cwd) {
+  try {
+    if (!cwd) return false;
+    let d = cwd;
+    for (let i = 0; i < 6 && d; i++) {
+      if (existsSync(join(d, ".qmemory", "qMemory.db"))) return true;
+      const up = dirname(d);
+      if (up === d) break;
+      d = up;
+    }
+  } catch (e) {
+    /* 忽略 */
+  }
+  return false;
+}
+
+/** 0.4：会话/消息触发 job tick（没有 tick / daemon；QM-32）—— 60s 内最多一次。 */
+export function maybeJobTick(cwd) {
+  if (!cwd || !CFG.jobTick) return false;
+  const now = Date.now();
+  if (now - lastJobTickAt < JOB_TICK_MS) return false;
+  if (!projectDbExists(cwd)) return false;
+  lastJobTickAt = now;
+  _run(["job", "tick"], 8000, cwd);
+  return true;
+}
+
 /** 每轮 gate：qmemory gate "<问题>" --cwd <会话 cwd> → 注入「回想 + 一条规则」。 */
 export function turnGate(q, agent, cwd) {
   if (!CFG.gate || !q) return false;
@@ -224,6 +254,7 @@ export function apply(ctx, config) {
   CFG.gate = !(config && config.gate === false);
   CFG.brief = !(config && config.brief === false);
   CFG.inject = !(config && config.inject === false);
+  CFG.jobTick = !(config && config.jobTick === false);
   if (ROOT) {
     try {
       mkdirSync(join(ROOT, ".qmemory"), { recursive: true });
@@ -244,8 +275,9 @@ export function apply(ctx, config) {
       const agent = getAgent(ctx, session);
       const sid = (session && (session.id || session.sessionId || session.key)) || "";
       const cwd = (session && session.header && session.header.cwd) || "";
-      maybeBrief(sid, agent);
+      maybeBrief(sid, agent, cwd);
       turnGate(q, agent, cwd);
+      maybeJobTick(cwd);
     } catch (e) {
       _log(`event err ${e && e.message}`);
     }

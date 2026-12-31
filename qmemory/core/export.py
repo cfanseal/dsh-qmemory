@@ -16,7 +16,7 @@ from .util import safe_filename, sha1_short
 FRONT_FIELDS = (
     "key", "kind", "scope", "stage", "verdict", "as_of", "falsified_by",
     "tags", "entities", "trigger", "hits", "shown", "rejected", "revise_count",
-    "supersedes", "superseded_by", "brightness", "stars", "created_at", "updated_at",
+    "supersedes", "superseded_by", "origin", "brightness", "stars", "created_at", "updated_at",
 )
 
 
@@ -169,6 +169,7 @@ def import_markdown(store, in_dir) -> dict:
             verdict=fm.get("verdict") or None,
             scope=fm.get("scope") or None,
             supersedes=fm.get("supersedes") if fm.get("supersedes") else None,
+            origin=fm.get("origin") if fm.get("origin") else None,
         )
         if exists:
             updated += 1

@@ -1,7 +1,7 @@
 # 0.5.0 落地清单（照 R03 的 52 条）· 2026-12-31
 
 > 本轮把 **R01/R02/R03 的 52 条（QM-01~52）** 里能落地的都改了，并实现了 0.3 多域 · 0.4 harness/jobs · 0.5 管理台。
-> 状态：**138 passed**（含 JS node --test 4 条）· bench 36 题 100% / hard 90% 不掉。
+> 状态：**139 passed**（含 JS node --test 5 条）· bench 36 题 100% / hard 90% 不掉。
 > 版本号：`0.5.0`（pyproject / `qmemory/core/__init__.py` / plugin package.json / index.js / `--version` 一致）。
 
 ---
@@ -33,15 +33,15 @@
 | QM-21 | ✅ | 跨域合并用**加权 RRF**：`Σ w/(60+rank)`（w: 1.0/0.9/0.6/0.4）；`gate.turn_scoped` |
 | QM-22 | ✅ | `scopes.resolve` 只认「有 qMemory.db 或 (scope.json 且有库)」；`Store(readonly=True)` 走 `mode=ro` |
 | QM-23 | ✅ | `config._is_project_dir` 收紧：没有 scope.json / qMemory.db 的 `.qmemory` 不算项目域（`~/.qmemory` 不再被误判） |
-| QM-24 | ⏳（promote 暂未做） | 「promote → 用户级域 + origin」**没做**（0.4/0.5 未含）；留 0.6 |
+| QM-24 | ✅ | `nodes.origin` 列（schema v2 迁移）+ `qmemory promote <key> --to shared|profile`（origin=`project:<dom>:<key>`） |
 | QM-25 | ✅ | `qmemory migrate-scope [--move]`：`default→project`，可选把 shared/profile 行搬去用户级库 |
 | QM-26 | ✅ | 优先级 `--db > --cwd（项目路由） > QMEMORY_DB > 向上找`（`config.resolve_db`） |
 | QM-27 | ✅ | `audit.run(..., extra_stores=)` + `qmemory audit --all-scopes`（cross-scope-dupe） |
 | QM-28 | ✅ | `tests/js/plugin.test.mjs`（node --test 4 条）+ `tests/test_js_plugin.py`（无 node 自动 skip） |
 | QM-29 | ✅ | 插件缓存 60s → **5s**（`EN_CACHE_MS`） |
-| QM-30 | ⏳（部分） | 新文档已进 README 目录树；STRUCTURE/DESIGN 未逐条同步 |
+| QM-30 | ✅ | STRUCTURE/DESIGN 同步（20 模块 / 12 规则 / 7 指标 / 新文档三件）；`test_structure.test_docs_present` 加三份文档 |
 | QM-31 | ⚠ 取舍 | fail-closed 把「没 cwd 的会话」关掉（没写 AGENTS.md 降级）；按 QM-12 优先 |
-| QM-32 | ✅ | jobs 设计改成 **session/event 触发**（`qmemory job tick`），无 tick/daemon（设计已改；插件**尚未**每轮调 tick） |
+| QM-32 | ✅ | jobs 设计改成 **session/event 触发**（`qmemory job tick`）；插件 `maybeJobTick(cwd)` 已接（60s 节流，只有 `.qmemory/qMemory.db` 存在才跑） |
 | QM-33 | ✅ | `gate` 逐行累加装预算（放不下 break，不再 `[:900]` 硬切）；claim 截 56；`test_merged_rrf_and_budget` ≤900 |
 | QM-34 | ✅ | harness id `^[a-z0-9._-]{1,32}$` + `harness_db` 断言在 `home/harness/` 内；**没给 `QMEMORY_HARNESS` 就不读 harness 域** |
 | QM-35 | ✅（文档） | 0.3.0 验收 = 6.9（`DESIGN_SCOPES_PLUS` 已改） |
@@ -77,10 +77,10 @@
 - **测试**：新增 `test_scope.py` / `test_jobs.py` / `test_admin.py` / `test_js_plugin.py` / `test_plugin_install.py`
   + `tests/js/plugin.test.mjs` → 总数 **112 → 138**；bench 36 题 / hard 10 题数字不变。
 
-## 3. 仍然没做的（别在 R04 里当已修）
+## 3. 剩余（不在 7.66 承诺内）
 
-1. **QM-24 promote / origin**：`qmemory promote <key> --to shared|profile` 没实现（源域 → 用户级域 + 来源记录）。
-2. **QM-30 文档同步**：`docs/STRUCTURE.md`、`docs/DESIGN.md` 的模块清单/规则数（16→20、9→12 条规则）还没逐条改。
-3. **插件还没自动调 `job tick`**：当前 `job tick` 要手动 / 宿主调（设计上挂 `session/event`，代码没接上）。
-4. **`timeline replay` / `qmemory diff` / embedding provider**（原 0.6 计划）未做。
-5. 版本号 0.5.0 但 **0.3 提案里 `promote` 的 §8** 尚未实现。
+- `timeline replay` / `qmemory diff` / embedding provider（原 0.6 计划）未做。
+- `promote` 只做单节点（还没做「整域同步」）。
+
+> 前版列的 QM-24（promote / origin，schema v2）、QM-30（文档同步）、
+> 插件 `job tick` 接线 —— **已于本轮补齐**。

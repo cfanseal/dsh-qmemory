@@ -439,6 +439,33 @@ def cmd_bench(args) -> int:
     return 0
 
 
+def cmd_promote(args) -> int:
+    """提升到用户级域（shared / profile），origin 记来源（QM-24）。"""
+    st = _open(args)
+    n = st.node_get(args.key)
+    st.close()
+    if n is None:
+        raise KeyError("节点不存在：%s" % args.key)
+    to = args.to
+    root = config.find_project_root(os.getcwd())
+    sj = scopes.read_scope_json(root) if root else {}
+    dom = (sj.get("id") if isinstance(sj, dict) else None) or "project"
+    origin = "project:%s:%s" % (dom, args.key)
+    target = config.home_dir() / ("%s.db" % to)
+    ts = Store(target)
+    try:
+        ts.node_put(
+            n["key"], n["claim"], kind=n["kind"], title=n["title"], body=n["body"],
+            trigger=n["trigger"], tags=n["tags"], entities=n["entities"],
+            stage="active", as_of=n["as_of"], falsified_by=n["falsified_by"],
+            verdict=n["verdict"], scope=to, origin=origin,
+        )
+    finally:
+        ts.close()
+    print("✅ promote %s → %s 域：%s（origin=%s）" % (args.key, to, target, origin))
+    return 0
+
+
 def cmd_gate(args) -> int:
     cwd = getattr(args, "cwd", None)
     harness = getattr(args, "harness", None)
@@ -785,6 +812,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("migrate-scope", parents=[common], help="0.2→0.3：scope='default' → 'project'")
     sp.add_argument("--move", action="store_true", help="把 shared/profile 行搬到用户级库")
     sp.set_defaults(func=cmd_migrate_scope)
+
+    sp = sub.add_parser("promote", parents=[common], help="把节点提升到用户级域（shared / profile）")
+    sp.add_argument("key")
+    sp.add_argument("--to", required=True, choices=["shared", "profile"])
+    sp.set_defaults(func=cmd_promote)
 
     sp = sub.add_parser("last", parents=[common], help="回合记忆栏：上一轮 gate 注入了什么")
     sp.add_argument("--json", action="store_true")

@@ -35,7 +35,7 @@
 | 2.3 验证闭环（falsified_by / as_of / assert / verify / stat） | `revise.remember`（必填）· `verify.py` | ✅ 0.1 |
 | 2.4 可组合但不是 19 个包 | 一个包 `qmemory/`（内含 `core/` 与 `plugin/`，非多包） | ✅ 0.1 |
 | 2.5 可观测（星图 + 台账） | `qmemory ui`（单文件 HTML）· `qmemory export`（memory/） | ✅ 0.1 |
-| 2.6 可审计（R01–R12 的方法开源版） | `audit.py`（9 条规则 → findings 台账） | ✅ 0.1 |
+| 2.6 可审计（R01–R12 的方法开源版） | `audit.py`（12 条规则 → findings 台账） | ✅ 0.5 |
 
 ---
 
@@ -45,7 +45,7 @@
 qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实现，plugin/ 放 DSH 插件
 ├── __init__.py             版本 + 公开 API re-export
 ├── __main__.py             python -m qmemory
-├── core/                   核心实现（16 个模块）
+├── core/                   核心实现（20 个模块）
 │   ├── store.py    SQLite：nodes / edges / uses / asserts / candidates / findings / meta
 │   ├── graph.py    星图：亮度 · 边权 · 星等 · 星座 · star_map
 │   ├── recall.py   检索：词面(BM25 风格) + 边遍历 + 亮度 + 可选 embedding
@@ -53,11 +53,15 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 │   ├── revise.py   remember（必填 as_of+falsified_by）/ revise / 冲突提醒
 │   ├── verify.py   断言 / 到期 / 过期未复员
 │   ├── emerge.py   涌现候选：tension / question / isolated
-│   ├── score.py    6 指标 + 星图健康度 + 公式（METRICS）
-│   ├── audit.py    审计台（9 规则）
-│   ├── export.py   memory/ 导出 + 回灌
+│   ├── score.py    7 指标 + 星图健康度 + 公式（METRICS）
+│   ├── audit.py    审计台（12 规则，含 scope-mismatch / cross-scope-dupe）
+│   ├── export.py   memory/ 导出 + 回灌（文件名带 key 短 hash）
 │   ├── ui.py       单文件静态星图（SVG + 原生 JS，无外部依赖）
-│   ├── gate.py     插件每轮注入：回想 + 一条规则；brief
+│   ├── gate.py     插件每轮注入：多域加权 RRF + 逐行 900 字；brief
+│   ├── scopes.py   0.3 多域：profile / shared / project / harness
+│   ├── jobs.py     0.4 jobs / fanout（不进 nodes）
+│   ├── admin.py    0.5 qmemory serve 本地管理台
+│   ├── trail.py    audit.log（sha 链）
 │   ├── bench.py    benchmark：recall@k / MRR
 │   ├── cli.py      命令行（ROOT 向上三级 = 项目根）
 │   └── config.py / util.py
