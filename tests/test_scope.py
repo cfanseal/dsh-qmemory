@@ -85,6 +85,18 @@ class TestResolve(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.harness_db("../../evil")
 
+    def test_gate_explicit_scopes_without_project(self):
+        """QM-61：显式 --scopes shared 在非项目目录也应按选择读 shared 库（不被 project 门槛挡掉）。"""
+        d = self.base / "no_proj"
+        d.mkdir(parents=True, exist_ok=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = cli.main(["gate", "共享", "--cwd", str(d), "--scopes", "shared"])
+        self.assertEqual(rc, 0)
+        s = out.getvalue()
+        self.assertTrue(s.strip(), "显式 --scopes shared 不该是空输出")
+        self.assertIn("k.shared", s)
+
     def test_home_dir_not_treated_as_project(self):
         """QM-23：~/.qmemory 只有 profile.db，不能被当成项目域。"""
         sub = self.home / "somewhere"

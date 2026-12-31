@@ -516,8 +516,12 @@ def cmd_gate(args) -> int:
     scs = getattr(args, "scopes", None)
     if cwd or harness or scs:
         resolved = scopes.resolve(cwd or os.getcwd(), scopes=scs, harness=harness)
-        # 没接入的项目（没有 project 域）→ 静默：不因为 ~/.qmemory 里有 shared/profile 就注入
-        if not resolved or not any(r["kind"] == "project" for r in resolved):
+        if scs:
+            # QM-61：显式 --scopes 就按它来（不因为「必须含 project」被挡成空）
+            if not resolved:
+                return 0
+        elif not resolved or not any(r["kind"] == "project" for r in resolved):
+            # 默认路径：没接入的项目（没有 project 域）→ 静默，别因为 ~/.qmemory 有 shared/profile 就注入
             return 0
         parts = scopes.open_scopes(resolved)
         try:

@@ -139,7 +139,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._overview()
             if u.path == "/api/graph":
                 dom = (qs.get("domain") or [""])[0]
-                st = self._st_domain(dom) or self._st()
+                st = self._st_domain(dom)
+                if st is None:
+                    return self._json(404, {"error": "unknown domain: %s" % dom})
                 try:
                     return self._json(200, graph.star_map(st))
                 finally:
@@ -148,7 +150,9 @@ class Handler(BaseHTTPRequestHandler):
                 q = (qs.get("q") or [""])[0]
                 k = int((qs.get("k") or ["6"])[0] or 6)
                 dom = (qs.get("domain") or [""])[0]
-                st = self._st_domain(dom) or self._st()
+                st = self._st_domain(dom)
+                if st is None:
+                    return self._json(404, {"error": "unknown domain: %s" % dom})
                 try:
                     # QM-46：只读路径不许 record_shown（写库）
                     return self._json(200, recall.recall(st, q, k=k, record_shown=False))
@@ -157,7 +161,9 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/node":
                 key = (qs.get("key") or [""])[0]
                 dom = (qs.get("domain") or [""])[0]
-                st = self._st_domain(dom) or self._st()
+                st = self._st_domain(dom)
+                if st is None:
+                    return self._json(404, {"error": "unknown domain: %s" % dom})
                 try:
                     n = st.node_get(key)
                     if n is None:
@@ -246,9 +252,10 @@ class Handler(BaseHTTPRequestHandler):
             scope_val = body.get("scope") or "project"
             if dom and dom != "project":
                 s2 = self._st_domain(dom, readonly=False)
-                if s2 is not None:
-                    use = s2
-                    scope_val = dom
+                if s2 is None:
+                    return self._json(400, {"error": "unknown domain: %s" % dom})
+                use = s2
+                scope_val = dom
             try:
                 r = revise.remember(
                     use, body.get("claim") or "", key=body.get("key"), trigger=body.get("trigger"),
@@ -331,6 +338,47 @@ def _logfile(db_path) -> Path:
     return Path(str(db_path)).parent / "serve.log"
 
 
+def _pid_alive(pid: int) -> bool:
+    """进程是否存在（Windows **不要** 用 os.kill(pid, 0) —— 那会 TerminateProcess）。"""
+    if not pid or pid <= 0:
+        return False
+    try:
+        if os.name == "nt":
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            if not h:
+                return False
+            ctypes.windll.kernel32.CloseHandle(h)
+            return True
+        os.kill(int(pid), 0)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _proc_cmdline(pid: int) -> str | None:
+    """取某 pid 的命令行（QM-59：--stop 杀之前先验身份）。"""
+    try:
+        if os.name == "nt":
+            ps = ("Get-CimInstance Win32_Process -Filter 'ProcessId=%d' | "
+                  "Select-Object -ExpandProperty CommandLine") % int(pid)
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=20)
+            return (r.stdout or "").strip() or None
+        p = Path("/proc/%d/cmdline" % int(pid))
+        if p.exists():
+            return p.read_text(errors="ignore").replace("\0", " ").strip() or None
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _ps_quote(s) -> str:
+    """PowerShell 单引号字面量（内部 ' → ''）。"""
+    return "'" + str(s).replace("'", "''") + "'"
+
+
 def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | None) -> int:
     """真正脱离会话的后台进程（不挂 tool 的 background job；不占「运行中」）。
 
@@ -341,30 +389,31 @@ def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | N
     if pf.exists():
         try:
             old = json.loads(pf.read_text(encoding="utf-8"))
-            os.kill(int(old.get("pid", 0)), 0)
-            print("⚠ 已有一个 serve 在跑（pid=%s，%s）—— 先 `qmemory serve --stop`" % (
-                old.get("pid"), old.get("url")))
-            return 1
+            if _pid_alive(int(old.get("pid", 0))):
+                print("⚠ 已有一个 serve 在跑（pid=%s，%s）—— 先 `qmemory serve --stop`" % (
+                    old.get("pid"), old.get("url")))
+                return 1
         except (OSError, ValueError):
             pass          # pid 已死 → 覆盖
     real_port = _pick_port(host, int(port or 8765))
+    tok = _token_from(token)
     args = [sys.executable, "-X", "utf8", "-m", "qmemory", "serve",
             "--port", str(real_port), "--host", host, "--db", str(db_path)]
     if readonly:
         args.append("--read-only")
-    if token:
-        args += ["--token", token]
+    # QM-58：token 不走命令行（改环境变量透传）
+    env = dict(os.environ)
+    env["QMEMORY_ADMIN_TOKEN"] = tok
     log = open(_logfile(db_path), "a", encoding="utf-8")
     try:
         if os.name == "nt":
-            # 本环境里 Popen(DETACHED_PROCESS) 的子进程仍会随父 Job Object 被连坐杀掉
-            # → 用 PowerShell `Start-Process` 起（独立进程组，能活过本回合）
-            argline = " ".join('"%s"' % str(a) for a in args)
+            # QM-58：参数走 PowerShell 单引号数组（' 内 → ''），不再用双引号拼字符串
+            ps_args = ",".join(_ps_quote(a) for a in args[1:])
             workdir = os.getcwd()
-            ps = ("$p = Start-Process -FilePath '%s' -ArgumentList '%s' -WorkingDirectory '%s' "
-                  "-WindowStyle Hidden -PassThru; $p.Id") % (
-                sys.executable.replace("'", "''"), argline.replace("'", "''"),
-                workdir.replace("'", "''"))
+            ps = ("$env:QMEMORY_ADMIN_TOKEN = %s; $p = Start-Process -FilePath %s "
+                  "-ArgumentList @(%s) -WorkingDirectory %s -WindowStyle Hidden "
+                  "-PassThru; $p.Id") % (
+                _ps_quote(tok), _ps_quote(sys.executable), ps_args, _ps_quote(workdir))
             r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=30)
@@ -377,11 +426,12 @@ def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | N
                 flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
                          | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
                 p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                     stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+                                     stdin=subprocess.DEVNULL, creationflags=flags,
+                                     close_fds=True, env=env)
                 pid = p.pid
         else:
             p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL, start_new_session=True)
+                                 stdin=subprocess.DEVNULL, start_new_session=True, env=env)
             pid = p.pid
     finally:
         log.close()
@@ -391,7 +441,7 @@ def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | N
                               "url": url, "started": time.strftime("%Y-%m-%d %H:%M:%S")},
                              ensure_ascii=False), encoding="utf-8")
     print("✅ 管理台已 detach 启动（不占本会话）：%s  pid=%d" % (url, pid))
-    print("   token：%s" % _token_from(token))
+    print("   token：%s" % tok)
     print("   日志：%s ｜ 停止：qmemory serve --stop" % _logfile(db_path))
     return 0
 
@@ -407,11 +457,17 @@ def _detach_stop(db_path) -> int:
     except (ValueError, OSError):
         pid = 0
     if pid:
-        try:
-            os.kill(pid, signal.SIGTERM)
-            print("已停止 serve：pid=%d" % pid)
-        except OSError as e:
-            print("停止失败（可能已退出）：%s" % e)
+        cmd = _proc_cmdline(pid)
+        looks_serve = bool(cmd) and ("qmemory" in cmd.lower()) and ("serve" in cmd.lower())
+        if not looks_serve:
+            print("pid %d 看起来不是 qmemory serve（命令行：%s）→ 不杀" % (
+                pid, (cmd or "?")[:120]))
+        else:
+            try:
+                os.kill(pid, signal.SIGTERM)
+                print("已停止 serve：pid=%d" % pid)
+            except OSError as e:
+                print("停止失败（可能已退出）：%s" % e)
     try:
         pf.unlink()
     except OSError:

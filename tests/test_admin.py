@@ -153,6 +153,20 @@ class TestAdmin(unittest.TestCase):
             else:
                 os.environ["QMEMORY_HOME"] = old
 
+    def test_unknown_domain_404(self):
+        """QM-60：?domain=<未知> 要 404，不能静默回退到 project。"""
+        code, _ = _req(self.base + "/api/graph?domain=nope")
+        self.assertEqual(code, 404)
+        code, _ = _req(self.base + "/api/search?q=x&domain=nope")
+        self.assertEqual(code, 404)
+        code, _ = _req(self.base + "/api/node?key=k.pb&domain=nope")
+        self.assertEqual(code, 404)
+        code, _ = _req(self.base + "/api/add", method="POST",
+                       data={"claim": "x", "as_of": "2026-12-20", "falsified_by": "x",
+                             "domain": "nope"},
+                       headers={"X-QMemory-Token": "t-secret"})
+        self.assertEqual(code, 400)
+
     def test_readonly_store(self):
         """QM-43：Store(readonly=True) 不走 _init_schema（不然 readonly 会炸）。"""
         st = Store(self.db, readonly=True)
