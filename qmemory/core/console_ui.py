@@ -11,6 +11,7 @@ HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>qMemory 管理台 · 记忆星云</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b18'/%3E%3Cpath d='M8 21L15 9l9 7' fill='none' stroke='%238b7cff' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='21' r='2.6' fill='%238b7cff'/%3E%3Ccircle cx='15' cy='9' r='3' fill='%233fd0c9'/%3E%3Ccircle cx='24' cy='16' r='2.6' fill='%23f2c66d'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#060713;--panel:rgba(16,19,40,.70);--panel2:rgba(23,27,58,.72);
@@ -54,9 +55,9 @@ button{cursor:pointer}
   background:linear-gradient(180deg,rgba(10,12,28,.86),rgba(10,12,28,.62));
   border-right:1px solid var(--line);backdrop-filter:blur(22px)}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 18px}
-.logo{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;font-size:22px;
-  color:#071021;background:linear-gradient(135deg,var(--cyan),var(--violet) 55%,var(--pink));
-  box-shadow:0 0 28px rgba(124,110,255,.55)}
+.logo{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;
+  filter:drop-shadow(0 0 11px rgba(139,124,255,.50)) drop-shadow(0 0 24px rgba(63,208,201,.20))}
+.logo svg{width:36px;height:36px;display:block}
 .brand b{display:block;font-size:17px;letter-spacing:.3px;background:linear-gradient(90deg,#fff,#b8c7ff);
   -webkit-background-clip:text;background-clip:text;color:transparent}
 .brand span{display:block;font-size:10px;color:var(--muted);letter-spacing:.18em;margin-top:2px}
@@ -234,7 +235,22 @@ summary{cursor:pointer;font-size:12px;color:#c6d0ff}
 <div class="aurora"><i></i><i></i><i></i><i></i></div><div class="stars"></div>
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="logo">✦</div><div><b>qMemory</b><span>MEMORY NEBULA</span></div></div>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none">
+          <defs>
+            <linearGradient id="qmemBrand" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8b7cff"/><stop offset="1" stop-color="#3fd0c9"/>
+            </linearGradient>
+          </defs>
+          <path d="M8 21L15 9l9 7" stroke="url(#qmemBrand)" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="8" cy="21" r="2.6" fill="#8b7cff"/>
+          <circle cx="15" cy="9" r="3" fill="#3fd0c9"/>
+          <circle cx="24" cy="16" r="2.6" fill="#f2c66d"/>
+        </svg>
+      </div>
+      <div><b>qMemory</b><span>MEMORY NEBULA</span></div>
+    </div>
     <div class="picker">
       <label>当前空间 / SPACE</label>
       <select id="spaceSel"></select>

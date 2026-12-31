@@ -161,6 +161,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.10.0** | 投研/学习证据层：schema v5 `sources`/`evidence`、CLI、JSONL 摄取、report/get/bundle 接入 | ✅ 已落地 |
 | **0.10.1** | R12 修复：reopen 无 assert 重置 false 断言；delete 落库带 `deleted:` 标记；source/evidence 自然键部分 upsert；export/import 保留证据层 | ✅ 已落地 |
 | **0.11.0** | 单机多项目：项目注册表、显式共享（带来源/证据）、公开 QMemory SDK、深色星云管理台、DB-only 迁移 | ✅ 已落地 |
+| **0.11.1** | 管理台统一使用落地页星座 logo + favicon | ✅ 已落地 |
 | 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · 完整本机页面 | 待做 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。

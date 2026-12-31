@@ -423,7 +423,8 @@ qMemory/
 - **0.9.5**：DSH 原生 `/qmemory` 会话命令（queue/report/ledger），Client/CLI 之外的第三种入口
 - **0.10.0**：schema v5 投研/学习证据层 —— `sources` / `evidence`、`source/evidence` CLI、`ingest` JSONL 批量摄取、report/get/bundle 接入
 - **0.10.1**：R12 修复 —— reopen 不带 assert 时重置该节点 false 断言；delete 的 `archive_reason` 带 `deleted:` 标记；source/evidence 改自然键并部分 upsert；export/import 保留证据层（md 证据段 + JSONL sidecar）
-- **0.11.0（当前）**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
+- **0.11.0**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
+- **0.11.1（当前）**：管理台换用 `docs/index.html` 同款星座 logo，并加 favicon
 - **1.0（计划）**：文档/块/向量仓库、lead engine、结果/复盘闭环、完整本机页面、星等/衰减时间轴回放
 
 ---
