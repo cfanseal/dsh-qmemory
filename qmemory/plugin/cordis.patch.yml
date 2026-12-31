@@ -7,6 +7,6 @@
     - id: qmemory
       name: dsh-plugin-qMemory
       config:
-        root: 'D:/Documents/RoboWorkDSH/qMemory'
+        root: '.'
         python: 'python'
         enabled: true

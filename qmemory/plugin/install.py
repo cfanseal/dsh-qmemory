@@ -10,7 +10,7 @@ r"""把 dsh-plugin-qMemory 装进一个 DSH profile。
     python plugin\install.py --enable
     python plugin\install.py --uninstall
 
-装完要重启 RoboWork（插件不热重载）。
+装完要重启 DSH 宿主（插件不热重载）。
 """
 import argparse
 import json
@@ -88,7 +88,7 @@ def install(profile, dry=False):
         shutil.rmtree(dst)
     shutil.copytree(HERE, dst)
     patch_yaml(dst)
-    print("  ✅ 已装。**重启 RoboWork** 后看 .qmemory\\qmemory_plugin.log 是否出现 plugin-loaded v…")
+    print("  ✅ 已装。**重启 DSH 宿主** 后看 .qmemory\\qmemory_plugin.log 是否出现 plugin-loaded v…")
     return 0
 
 
@@ -119,7 +119,7 @@ def set_disabled(profile, on=True):
         s2 += "\n%s\n- id: %s\n  disabled: true\n" % (MARK, QID)
     open(p, "w", encoding="utf-8").write(s2)
     print("[%s] %s → %s" % (profile, "已禁用 (disabled: true)" if on else "已启用", p))
-    print("  **重启 RoboWork** 生效。")
+    print("  **重启 DSH 宿主** 生效。")
     return 0
 
 
@@ -141,7 +141,7 @@ def uninstall(profile):
         # QM-01：先读后写（open(p, "w") 会先截断文件，再读就是空串 —— 别把别人的条目清掉）
         s = open(p, encoding="utf-8").read()
         open(p, "w", encoding="utf-8").write(_strip_block(s))
-    print("[%s] 已卸载 dsh-plugin-qMemory。重启 RoboWork 生效。" % profile)
+    print("[%s] 已卸载 dsh-plugin-qMemory。重启 DSH 宿主 生效。" % profile)
     return 0
 
 
