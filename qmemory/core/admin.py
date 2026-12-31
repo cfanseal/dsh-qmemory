@@ -297,21 +297,40 @@ def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | N
     log = open(_logfile(db_path), "a", encoding="utf-8")
     try:
         if os.name == "nt":
-            flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
-                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-            p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                 stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+            # 本环境里 Popen(DETACHED_PROCESS) 的子进程仍会随父 Job Object 被连坐杀掉
+            # → 用 PowerShell `Start-Process` 起（独立进程组，能活过本回合）
+            argline = " ".join('"%s"' % str(a) for a in args)
+            workdir = os.getcwd()
+            ps = ("$p = Start-Process -FilePath '%s' -ArgumentList '%s' -WorkingDirectory '%s' "
+                  "-WindowStyle Hidden -PassThru; $p.Id") % (
+                sys.executable.replace("'", "''"), argline.replace("'", "''"),
+                workdir.replace("'", "''"))
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=30)
+            pid = 0
+            try:
+                pid = int((r.stdout or "").strip().splitlines()[-1].strip())
+            except Exception:  # noqa: BLE001
+                pid = 0
+            if not pid:
+                flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
+                         | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+                pid = p.pid
         else:
             p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, start_new_session=True)
+            pid = p.pid
     finally:
         log.close()
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "::") else host, real_port)
-    time.sleep(0.5)
-    pf.write_text(json.dumps({"pid": p.pid, "port": real_port, "host": host,
+    time.sleep(0.6)
+    pf.write_text(json.dumps({"pid": pid, "port": real_port, "host": host,
                               "url": url, "started": time.strftime("%Y-%m-%d %H:%M:%S")},
                              ensure_ascii=False), encoding="utf-8")
-    print("✅ 管理台已 detach 启动（不占本会话）：%s  pid=%d" % (url, p.pid))
+    print("✅ 管理台已 detach 启动（不占本会话）：%s  pid=%d" % (url, pid))
     print("   token：%s" % _token_from(token))
     print("   日志：%s ｜ 停止：qmemory serve --stop" % _logfile(db_path))
     return 0
