@@ -100,6 +100,8 @@ def expand(seed: dict[str, float], edges: list[dict], *, alpha: float = 0.5,
             if w <= 0:
                 continue
             a, b = e.get("a"), e.get("b")
+            if not a or not b:
+                continue
             if a in cur:
                 nxt[b] = max(nxt.get(b, 0.0), cur[a] * w * alpha)
             if b in cur:
@@ -131,6 +133,16 @@ def recall(store, query: str, k: int = 6, *, hops: int = 1, alpha: float = 0.5,
     if not nodes:
         return []
     live = {n["key"] for n in nodes}
+    try:
+        from . import review as review_mod
+        pending_asserts: dict[str, str] = {}
+        for a in store.assert_list(status="pending"):
+            if a.get("key"):
+                due = review_mod.effective_due(store, a)
+                if due and (a["key"] not in pending_asserts or due < pending_asserts[a["key"]]):
+                    pending_asserts[a["key"]] = due
+    except Exception:  # noqa: BLE001
+        pending_asserts = {}
 
     ts = text_scores(nodes, q)
     tn = _norm(ts)
@@ -176,6 +188,8 @@ def recall(store, query: str, k: int = 6, *, hops: int = 1, alpha: float = 0.5,
             "key": key, "title": n.get("title"), "claim": n.get("claim"),
             "kind": n.get("kind"), "stage": n.get("stage"), "scope": n.get("scope"),
             "as_of": n.get("as_of"), "verdict": n.get("verdict"),
+            "falsified_by": n.get("falsified_by"), "confidence": n.get("confidence"),
+            "due": pending_asserts.get(key),
             "stars": n.get("stars"), "brightness": b,
             "score": round(score, 4),
             "parts": {"text": round(t, 4), "edge": round(e, 4),

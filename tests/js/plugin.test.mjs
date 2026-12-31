@@ -11,6 +11,7 @@ import {
   sessionEnabled, routeOf, QMEMORY_MARK, version, projectDbExists,
   projectRootOf, userTextOf, Config, apply, QMEMORY_SOURCE,
 } from "../../qmemory/plugin/lib/index.js";
+import { runQmemory, parseEnvelope } from "../../qmemory/plugin/lib/runner.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -33,6 +34,9 @@ function _userEvent(text) {
 
 function _harness(agentId) {
   const injected = [];
+  const tools = [];
+  const commands = [];
+  const hooks = {};
   let handler = null;
   const agent = {
     id: agentId,
@@ -43,8 +47,15 @@ function _harness(agentId) {
       get(id) { return id === agentId ? agent : undefined; },
       list() { return [agent]; },
     },
+    tools: {
+      register(def) { tools.push(def); return () => {}; },
+    },
+    commands: {
+      register(def) { commands.push(def); return () => {}; },
+    },
     on(name, fn) {
       if (name === "session/event") handler = fn;
+      hooks[name] = fn;
       return () => {};
     },
     effect(fn) {
@@ -53,10 +64,14 @@ function _harness(agentId) {
     },
   };
   return {
-    agent, ctx, injected,
+    agent, ctx, injected, tools, commands, hooks,
     emit(session, event) {
       if (!handler) throw new Error("no session/event handler bound");
       handler(session, event);
+    },
+    preExecute(exec, next = () => "allowed") {
+      if (!hooks["tools/pre-execute"]) throw new Error("no tools/pre-execute handler bound");
+      return hooks["tools/pre-execute"](exec, next);
     },
   };
 }
@@ -147,6 +162,9 @@ test("Config：有 DSH 安装时提供原生 schema，并兼容旧的 {root,pyth
   assert.equal(ok.issues, undefined);
   assert.equal(ok.value.gate, true);
   assert.equal(ok.value.timeoutMs, 8000);
+  assert.equal(ok.value.showTurnBar, "actionable");
+  assert.equal(ok.value.writePolicy, "ask");
+  assert.equal(ok.value.gateMaxTokens, 0);
   assert.ok(Config["~standard"].validate({ timeoutMs: "x" }).issues.length > 0);
 });
 
@@ -156,6 +174,10 @@ test("正常注入：brief/gate 仍作为用户消息进入会话日志（模型
   writeFileSync(join(d, "AGENTS.md"), "<!-- qMemory:on -->\n", "utf8");
   const old = process.env.PYTHONPATH;
   process.env.PYTHONPATH = [REPO, old].filter(Boolean).join(delimiter);
+  const init = spawnSync(PY, ["-m", "qmemory", "init"], {
+    cwd: d, encoding: "utf8", env: process.env,
+  });
+  assert.equal(init.status, 0, init.stderr);
   const h = _harness("inject-session");
   try {
     apply(h.ctx, { root: ".", python: PY, timeoutMs: 8000 });
@@ -165,8 +187,22 @@ test("正常注入：brief/gate 仍作为用户消息进入会话日志（模型
       h.injected.some(m => m.content[0].text.includes("【qMemory 回想】"))), true);
     assert.ok(h.injected.every(m => m.content[0].text.startsWith("【qMemory 注入（自动·非用户提问）】")));
     assert.ok(h.injected.every(m => m.source.kind === "qmemory"));   // 不进 pending steering 列表
+    assert.ok(h.injected.every(m => {
+      const meta = m.source.metadata;
+      return meta && typeof meta === "object" &&
+        Array.isArray(meta.refs) && typeof meta.due === "number" &&
+        typeof meta.impacts === "number" && typeof meta.version === "string" &&
+        (meta.form === "brief" || meta.form === "gate");
+    }));
+    assert.ok(h.injected.every(m => m.source.metadata.showTurnBar === "actionable"));
     assert.equal(existsSync(join(d, ".qmemory", "brief_sent.json")), true);
     assert.equal(existsSync(join(d, ".qmemory", "qmemory_plugin.log")), true);
+    assert.deepEqual(h.tools.map(t => t.name).sort(), [
+      "qmemory_add", "qmemory_archive", "qmemory_audit", "qmemory_calibration",
+      "qmemory_delete", "qmemory_get", "qmemory_report", "qmemory_restore",
+      "qmemory_review", "qmemory_review_queue", "qmemory_revise",
+      "qmemory_search", "qmemory_use",
+    ]);
   } finally {
     if (old === undefined) delete process.env.PYTHONPATH;
     else process.env.PYTHONPATH = old;
@@ -179,7 +215,7 @@ test("Client 隐藏定义：exclusive 认领正常注入，保留失败告警与
   let loaded = null;
   globalThis.window = { __ModuleLoader__: { load(def) { loaded = def; } } };
   try {
-    await import("../../qmemory/plugin/client.js");
+    await import("../../qmemory/plugin/client.js?bar=1");
     assert.equal(loaded.id, "dsh-plugin-qMemory");
     const plugin = loaded.factory();
     assert.deepEqual(plugin.inject, ["uiConversation", "slots"]);
@@ -202,9 +238,10 @@ test("Client 隐藏定义：exclusive 认领正常注入，保留失败告警与
     assert.equal(node.visibility, "hidden");
     assert.equal(node.key, "qmemory:m1");
     assert.equal(node.target, "chat");
-    assert.equal(slotRegistrations.length, 1);
+    assert.equal(slotRegistrations.length, 2);
     assert.equal(slotRegistrations[0].opts.name, "conversation.chat.node");
     assert.equal(slotRegistrations[0].opts.key, "qmemory-hidden-injection");
+    assert.equal(slotRegistrations[1].opts.key, "qmemory-memory-bar");
     assert.equal(slotRegistrations[0].component(), null);
     const injectEvent = {
       type: "user/message",
@@ -223,6 +260,52 @@ test("Client 隐藏定义：exclusive 认领正常注入，保留失败告警与
       type: "user/message",
       data: { id: "m2", source: { kind: "user" }, content: [{ type: "text", text: "【qMemory 注入（自动·非用户提问）】\nqMemory 子进程运行失败" }] },
     }), null);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+});
+
+test("A8：actionable 记忆条只在 due/impacts 非空时显示；off/always 可配；仍为 exclusive", async () => {
+  const prevWindow = globalThis.window;
+  let loaded = null;
+  globalThis.window = { __ModuleLoader__: { load(def) { loaded = def; } } };
+  try {
+    await import("../../qmemory/plugin/client.js");
+    const plugin = loaded.factory();
+    let registered = null;
+    plugin.apply({
+      uiConversation: { events: { register(def) { registered = def; return () => {}; } } },
+      slots: {
+        inject(name, fn) { if (name === "conversation.chat.node") fn(); return () => {}; },
+        register() { return () => {}; },
+      },
+    });
+    const PREFIX = "【qMemory 注入（自动·非用户提问）】";
+    const event = (metadata) => ({
+      type: "user/message",
+      data: {
+        id: "m-bar",
+        source: { kind: "qmemory", metadata },
+        content: [{ type: "text", text: PREFIX + "\n【qMemory 回想】…" }],
+      },
+    });
+    const view = (ev) => registered.buildViewNode({
+      key: "qmemory:m-bar", id: "m-bar",
+      start: { event: ev, location: { kind: "turn" } },
+      matches: [],
+    });
+    const meta = { form: "gate", refs: ["a"], due: 2, impacts: 1, version: "0.6.0" };
+    const bar = view(event({ ...meta, showTurnBar: "actionable" }));
+    assert.equal(registered.match(event(meta)).exclusive, true);
+    assert.equal(bar.kind, "qmemory-memory-bar");
+    assert.equal(bar.visibility, "visible");
+    assert.deepEqual(bar.data.metadata, { ...meta, showTurnBar: "actionable" });
+    assert.equal(view(event({ ...meta, showTurnBar: "actionable", due: 0, impacts: 0 })).visibility, "hidden");
+    assert.equal(view(event({ ...meta, showTurnBar: "off" })).visibility, "hidden");
+    const always = view(event({ ...meta, showTurnBar: "always", due: 0, impacts: 0 }));
+    assert.equal(always.kind, "qmemory-memory-bar");
+    assert.equal(always.visibility, "visible");
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
@@ -249,4 +332,157 @@ test("失败反馈：子进程失败只提示一次，且不把 brief 记为已�
   } finally {
     apply(_harness("reset").ctx, { python: "python" });
   }
+});
+
+test("A7：tools 注册、写工具 Host 侧审批、异步执行不改 DB 除非 tool 被调用",
+  { skip: PY ? false : "python 不在 PATH" }, async () => {
+  const d = mkdtempSync(join(tmpdir(), "qmtools-"));
+  writeFileSync(join(d, "AGENTS.md"), "<!-- qMemory:on -->\n", "utf8");
+  const old = process.env.PYTHONPATH;
+  process.env.PYTHONPATH = [REPO, old].filter(Boolean).join(delimiter);
+  const h = _harness("tool-session");
+  const tool = (name) => h.tools.find(t => t.name === name);
+  const exec = { agent: { session: { header: { cwd: d } } } };
+  try {
+    apply(h.ctx, { root: ".", python: PY, timeoutMs: 8000 });
+    const names = h.tools.map(t => t.name).sort();
+    assert.deepEqual(names, [
+      "qmemory_add", "qmemory_archive", "qmemory_audit", "qmemory_calibration",
+      "qmemory_delete", "qmemory_get", "qmemory_report", "qmemory_restore",
+      "qmemory_review", "qmemory_review_queue", "qmemory_revise",
+      "qmemory_search", "qmemory_use",
+    ]);
+    for (const name of ["qmemory_add", "qmemory_review", "qmemory_revise",
+      "qmemory_archive", "qmemory_restore", "qmemory_delete"]) {
+      const decision = await h.preExecute({ name }, () => "allowed");
+      assert.equal(decision.kind, "ask");
+      assert.ok(decision.reason.includes("qMemory"));
+      assert.ok(decision.displayReason.zh.includes("qMemory"));
+    }
+    assert.equal(await h.preExecute({ name: "qmemory_search" }, () => "allowed"), "allowed");
+    assert.equal(await h.preExecute({ name: "qmemory_use" }, () => "allowed"), "allowed");
+    // 仅触发审批：没有调用 execute，也就没有写库。
+    assert.equal(existsSync(join(d, ".qmemory", "qMemory.db")), false);
+
+    const added = await tool("qmemory_add").execute({
+      claim: "测试工具写入的判断", as_of: "2026-12-20", falsified_by: "若出现反例",
+    }, exec);
+    assert.equal(added.ok, true, JSON.stringify(added));
+    const key = added.data.node.key;
+    assert.ok(key);
+    const got = await tool("qmemory_get").execute({ key }, exec);
+    assert.equal(got.ok, true, JSON.stringify(got));
+    assert.equal(got.data.node.key, key);
+    const found = await tool("qmemory_search").execute({ query: "工具写入", k: 3 }, exec);
+    assert.equal(found.ok, true, JSON.stringify(found));
+    assert.ok(found.data.some(x => x.key === key));
+    const reviewed = await tool("qmemory_review").execute({
+      key, decision: "supported", evidence: "工具证据",
+    }, exec);
+    assert.equal(reviewed.ok, true, JSON.stringify(reviewed));
+    assert.equal(reviewed.data.verdict, "supported");
+    const revised = await tool("qmemory_revise").execute({
+      key, new_claim: "测试工具修订版", as_of: "2026-12-20", falsified_by: "若出现反例2",
+    }, exec);
+    assert.equal(revised.ok, true, JSON.stringify(revised));
+    assert.ok(revised.data.new_key);
+    const queue = await tool("qmemory_review_queue").execute({ today: "2026-12-30" }, exec);
+    assert.equal(queue.ok, true, JSON.stringify(queue));
+    assert.ok(queue.data.counts);
+    const audit = await tool("qmemory_audit").execute({}, exec);
+    assert.equal(audit.ok, true, JSON.stringify(audit));
+    assert.equal(typeof audit.data.open_impacts, "number");
+    const use = await tool("qmemory_use").execute({ key, outcome: "accepted" }, exec);
+    assert.equal(use.ok, true, JSON.stringify(use));
+    const report = await tool("qmemory_report").execute({ key, format: "md", redact: true }, exec);
+    assert.equal(report.ok, true, JSON.stringify(report));
+    assert.ok(report.data.markdown.includes("审计报告"));
+    const cal = await tool("qmemory_calibration").execute({}, exec);
+    assert.equal(cal.ok, true, JSON.stringify(cal));
+    const newKey = revised.data.new_key;
+    const arch = await tool("qmemory_archive").execute({
+      key: newKey, reason: "工具归档",
+    }, exec);
+    assert.equal(arch.ok, true, JSON.stringify(arch));
+    assert.equal(arch.data.stage, "retired");
+    const rest = await tool("qmemory_restore").execute({ key: newKey }, exec);
+    assert.equal(rest.ok, true, JSON.stringify(rest));
+    assert.equal(rest.data.stage, "active");
+    const del = await tool("qmemory_delete").execute({
+      key: newKey, reason: "工具删除",
+    }, exec);
+    assert.equal(del.ok, true, JSON.stringify(del));
+    assert.equal(del.data.archive_reason, "工具删除");
+  } finally {
+    if (old === undefined) delete process.env.PYTHONPATH;
+    else process.env.PYTHONPATH = old;
+    apply(_harness("reset-tools").ctx, { python: "python" });
+  }
+});
+
+test("A7：writePolicy=direct 是显式 opt-in；其他值仍 ask", async () => {
+  const h = _harness("policy-session");
+  apply(h.ctx, { python: "python", writePolicy: "direct" });
+  assert.equal(await h.preExecute({ name: "qmemory_add" }, () => "allowed"), "allowed");
+  apply(h.ctx, { python: "python", writePolicy: "bogus" });
+  assert.equal((await h.preExecute({ name: "qmemory_add" }, () => "allowed")).kind, "ask");
+  apply(_harness("reset-policy").ctx, { python: "python" });
+});
+
+test("DSH 命令 /qmemory：queue / report / ledger", { skip: PY ? false : "python 不在 PATH" }, async () => {
+  const d = mkdtempSync(join(tmpdir(), "qmcmd-"));
+  writeFileSync(join(d, "AGENTS.md"), "<!-- qMemory:on -->\n", "utf8");
+  const old = process.env.PYTHONPATH;
+  process.env.PYTHONPATH = [REPO, old].filter(Boolean).join(delimiter);
+  const init = spawnSync(PY, ["-m", "qmemory", "init"], { cwd: d, encoding: "utf8", env: process.env });
+  assert.equal(init.status, 0, init.stderr);
+  const add = spawnSync(PY, ["-m", "qmemory", "add", "alpha 判断", "--key", "a",
+    "--as-of", "2026-12-20", "--falsified-by", "反例"], { cwd: d, encoding: "utf8", env: process.env });
+  assert.equal(add.status, 0, add.stderr);
+  const h = _harness("cmd-session");
+  try {
+    apply(h.ctx, { root: ".", python: PY, timeoutMs: 8000 });
+    const cmd = h.commands.find(c => c.name === "qmemory");
+    assert.ok(cmd);
+    const inv = (raw) => ({
+      agent: { session: { header: { cwd: d } } },
+      rawInput: raw,
+      signal: new AbortController().signal,
+    });
+    const q = await cmd.handler(inv("queue"));
+    assert.equal(q.kind, "success", JSON.stringify(q));
+    assert.ok(q.text.includes("复核队列"));
+    const r = await cmd.handler(inv("report --key a"));
+    assert.equal(r.kind, "success", JSON.stringify(r));
+    assert.ok(r.text.includes("审计报告"));
+    const l = await cmd.handler(inv("ledger"));
+    assert.equal(l.kind, "success", JSON.stringify(l));
+    assert.equal(existsSync(join(d, "ledger", "index.html")), true);
+    const bad = await cmd.handler(inv("nope"));
+    assert.equal(bad.kind, "error");
+  } finally {
+    if (old === undefined) delete process.env.PYTHONPATH;
+    else process.env.PYTHONPATH = old;
+    apply(_harness("reset-cmd").ctx, { python: "python" });
+  }
+});
+
+test("A7：异步 spawn 不阻塞事件循环；超时返回 timeout 而不是挂住",
+  { skip: PY ? false : "python 不在 PATH" }, async () => {
+  const d = mkdtempSync(join(tmpdir(), "qmrunner-"));
+  mkdirSync(join(d, "qmemory"), { recursive: true });
+  writeFileSync(join(d, "qmemory", "__init__.py"), "", "utf8");
+  writeFileSync(join(d, "qmemory", "__main__.py"), "import time\ntime.sleep(5)\n", "utf8");
+  let ticked = false;
+  const timer = setTimeout(() => { ticked = true; }, 20);
+  const started = Date.now();
+  const result = await runQmemory({
+    python: PY, args: ["brief"], cwd: d, timeoutMs: 200, env: process.env,
+  });
+  clearTimeout(timer);
+  assert.equal(result.error, "timeout");
+  assert.ok(Date.now() - started < 3000);
+  assert.equal(ticked, true, "spawn 不应阻塞事件循环");
+  assert.deepEqual(parseEnvelope('{"ok":true,"data":{"x":1},"error":null}').data, { x: 1 });
+  assert.equal(parseEnvelope("not json").ok, false);
 });

@@ -24,9 +24,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (__version__, audit, config, emerge, feedback, graph, recall, revise,
-               score, trail, verify)
-from .store import Store
+from . import (__version__, audit, config, feedback, graph, ledger_ui, recall,
+               revise, score, trail, verify)
+from .store import SchemaUpgradeRequired, Store
 
 _LOCK = threading.Lock()
 
@@ -137,6 +137,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/overview":
                 return self._overview()
+            if u.path == "/ledger":
+                st = self._st()
+                try:
+                    return self._send(200, ledger_ui.render_html(st).encode("utf-8"))
+                finally:
+                    st.close()
             if u.path == "/api/graph":
                 dom = (qs.get("domain") or [""])[0]
                 st = self._st_domain(dom)
@@ -182,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     st.close()
             return self._json(404, {"error": "not found"})
+        except SchemaUpgradeRequired as e:
+            return self._json(409, {"error": str(e), "code": "schema_upgrade_required"})
         except Exception as e:  # noqa: BLE001
             return self._json(500, {"error": str(e)})
 
@@ -309,7 +317,7 @@ def make_server(db_path, host: str = "127.0.0.1", port: int = 0, *,
     hosts = {"127.0.0.1", "localhost", "::1", "[::1]"}
     if host not in ("127.0.0.1", "localhost", "::1"):
         hosts.add(host)
-    srv.qm = {"db": str(db_path), "token": token, "readonly": bool(readonly),
+    srv.qm = {"db": str(db_path), "token": token, "readonly": bool(readonly),  # type: ignore[attr-defined]
               "hosts": hosts, "port": actual, "host": host,
               "scopes": list(scope_list) if scope_list else None}
     return srv, token
@@ -457,7 +465,7 @@ def _detach_stop(db_path) -> int:
     except (ValueError, OSError):
         pid = 0
     if pid:
-        cmd = _proc_cmdline(pid)
+        cmd = _proc_cmdline(pid) or ""
         looks_serve = bool(cmd) and ("qmemory" in cmd.lower()) and ("serve" in cmd.lower())
         if not looks_serve:
             print("pid %d 看起来不是 qmemory serve（命令行：%s）→ 不杀" % (
@@ -485,6 +493,13 @@ def serve(db_path, host: str = "127.0.0.1", port: int = 8765, *,
         return _detach_launch(db_path, host, port, readonly, token)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("⚠ 绑定到非 loopback（%s）—— 请确认网络环境可信" % host)
+    try:
+        probe = Store(db_path, readonly=readonly)
+        probe.close()
+    except SchemaUpgradeRequired as e:
+        print("⚠ %s" % e)
+    except Exception:  # noqa: BLE001
+        pass
     srv, tok = make_server(db_path, host, port, readonly=readonly, token=token,
                            scope_list=scope_list)
     url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "::") else host,
@@ -518,6 +533,7 @@ header h1{margin:0;font-size:17px} .muted{color:var(--muted);font-size:12px}
 nav{padding:8px 20px;background:var(--card);border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap}
 nav button{border:1px solid var(--line);background:#fff;padding:6px 14px;border-radius:999px;cursor:pointer;font-size:13px}
 nav button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+nav a{border:1px solid var(--line);background:#fff;padding:6px 14px;border-radius:999px;font-size:13px;color:var(--brand);text-decoration:none}
 main{padding:18px 20px;max-width:1200px;margin:0 auto}
 section{display:none} section.on{display:block}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
@@ -552,6 +568,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:10px;paddi
   <button data-tab="search">检索</button>
   <button data-tab="domains">多域</button>
   <button data-tab="system">系统</button>
+  <a href="/ledger" target="_blank" rel="noopener">判断台账 ↗</a>
 </nav>
 <main>
   <section id="tab-overview" class="on">

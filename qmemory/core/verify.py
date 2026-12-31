@@ -21,27 +21,49 @@ def add_assertion(store, text: str, due: str, *, key: str | None = None,
 
 
 def due_assertions(store, today=None) -> list[dict]:
-    """到期未判的断言（due <= today 且 status=pending）。"""
+    """到期未判的断言：status=pending 且 effective_due <= today。
+
+    0.6：inconclusive/deferred/reopen 的排期写在 reviews.due_after，
+    不改 asserts.due；这里统一用 effective_due（assert 级 + 节点级取 max）。
+    """
+    from . import review
+
     t = to_date(today) or date.today()
-    return [r for r in store.assert_list(status="pending") if (r.get("due") or "") <= t.isoformat()]
+    out = []
+    for r in store.assert_list(status="pending"):
+        if (review.effective_due(store, r) or "") <= t.isoformat():
+            out.append(r)
+    return out
 
 
 def judge_assertion(store, aid: int, status: str, note: str = "") -> dict:
-    """判一条断言。status: true / false / void。false/true 会回写关联节点的 verdict。"""
-    row = store.assert_judge(aid, status, note)
+    """判一条断言。status: true / false / void。
+
+    - 有 key：转调 review.apply_review，review 成为 verdict 唯一入口；
+      false/true 必须带 evidence（旧接口的 note 充当证据）。
+    - 无 key：保留旧行为，直接写 asserts。
+    """
+    if status not in ("true", "false", "void"):
+        raise ValueError("status 只能是 true / false / void，收到 %r" % (status,))
+    row = store.assert_get(aid)
+    if row is None:
+        raise KeyError("断言不存在：%s" % aid)
     k = row.get("key")
     if k:
-        n = store.node_get(k)
-        if n is not None:
-            if status == "false":
-                store.node_put(k, n["claim"], verdict="falsified")
-            elif status == "true":
-                store.node_put(k, n["claim"], verdict="supported")
-    return row
+        from . import review
+        decision = {"true": "supported", "false": "falsified", "void": "void"}[status]
+        review.apply_review(
+            store, k, decision, evidence=note, assert_id=aid, note=note,
+            actor="cli", requested_by="user", refresh_graph=False)
+    else:
+        store.assert_judge(aid, status, note)
+    return store.assert_get(aid)  # type: ignore[return-value]
 
 
 def stale_nodes(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> list[dict]:
     """过期未复员：as_of 超过 TTL 且仍未判 supported/falsified 的活跃节点。"""
+    from . import review
+
     t = to_date(today) or date.today()
     out = []
     for n in store.node_list(stage=("active", "settled")):
@@ -49,6 +71,9 @@ def stale_nodes(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> list[dic
         if d is None:
             continue
         if (t - d).days > int(ttl_days) and (n.get("verdict") or "pending") == "pending":
+            # QM-R08-69 / R09-73：有未来节点级或断言级排期的 stale 节点，到期前隐藏。
+            if not review.stale_visible(store, n, t.isoformat()):
+                continue
             out.append(n)
     out.sort(key=lambda x: (x.get("as_of") or "", x["key"]))
     return out

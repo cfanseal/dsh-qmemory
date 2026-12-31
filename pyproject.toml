@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-qmemory"
-version = "0.5.1"
+version = "0.9.5"
 description = "dsh-qMemory: a self-verifying, quantifiable memory star-map for project-scoped knowledge (investment research / learning / creative work)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,6 +20,9 @@ classifiers = [
 ]
 dependencies = []
 
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.8", "build>=1.2"]
+
 [project.scripts]
 qmemory = "qmemory.core.cli:main"
 
@@ -31,3 +34,16 @@ qmemory = ["plugin/*", "plugin/lib/*", "plugin/locale/*.json", "plugin/docs/*", 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# 先守住未定义名称/语法/未使用变量等高信号缺陷；格式类规则单列，避免刷屏式重排。
+select = ["E9", "F"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+files = ["qmemory"]

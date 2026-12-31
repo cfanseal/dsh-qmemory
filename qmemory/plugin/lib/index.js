@@ -21,10 +21,12 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } fr
 import { join, dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
+import { registerQmemoryApproval, registerQmemoryTools } from "./tools.js";
+import { runQmemory } from "./runner.js";
 
 export const name = "dsh-plugin-qMemory";
-export const version = "0.5.1";
-export const inject = ["agents"];
+export const version = "0.9.5";
+export const inject = ["agents", "tools", "commands"];
 
 export const QMEMORY_MARK = process.env.QMEMORY_MARK || "<!-- qMemory:on -->";
 export const QMEMORY_SOURCE = "qmemory";
@@ -40,6 +42,7 @@ let lastJobTickAt = 0;
 const CFG = {
   enabled: true, gate: true, brief: true, inject: true, jobTick: true,
   gateEveryMs: GATE_EVERY_MS, jobTickMs: JOB_TICK_MS, timeoutMs: TIMEOUT_MS,
+  showTurnBar: "actionable", writePolicy: "ask", gateMaxTokens: 0,
 };
 const _enCache = new Map();
 const _briefSent = new Map();
@@ -85,6 +88,9 @@ export const Config = _z ? _z.object({
   gateEveryMs: _z.number().default(GATE_EVERY_MS).description("Minimum milliseconds between gate calls in one session."),
   jobTickMs: _z.number().default(JOB_TICK_MS).description("Minimum milliseconds between job ticks."),
   timeoutMs: _z.number().default(TIMEOUT_MS).description("Timeout per qmemory subprocess in milliseconds; a first message may run up to three."),
+  showTurnBar: _z.string().default("actionable").description("Collapsed memory bar: actionable (only when due/impact exists), always, or off."),
+  writePolicy: _z.string().default("ask").description("DSH approval policy for qMemory write tools: ask (default) or direct (explicit opt-in)."),
+  gateMaxTokens: _z.number().default(0).description("Optional approximate token budget for injected gate text; 0 disables."),
 }) : undefined;
 
 function _localDate() {
@@ -240,16 +246,20 @@ function getAgent(ctx, session) {
 }
 
 /** 注入通道：agent.inject(msg)（延后一个 tick，避开 session append 重入守卫）。 */
-export function tryInject(text, agent, cwd, onOk, sourceKind) {
+export function tryInject(text, agent, cwd, onOk, sourceKind, metadata) {
   if (!CFG.inject || !text) return false;
   if (!agent || typeof agent.inject !== "function") {
     _log(`inject-skip (no api, chars=${text.length})`, cwd);
     return false;
   }
+  const source = { kind: sourceKind || "user" };
+  if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+    source.metadata = metadata;
+  }
   const msg = {
     id: randomUUID(),
     role: "user",
-    source: { kind: sourceKind || "user" },
+    source,
     content: [{ type: "text", text: "【qMemory 注入（自动·非用户提问）】\n" + text }],
   };
   setTimeout(() => {
@@ -263,6 +273,67 @@ export function tryInject(text, agent, cwd, onOk, sourceKind) {
       _log(`inject err ${e && e.message}`, cwd);
     }
   }, 0);
+  return true;
+}
+
+/** Parse `gate/brief --json` payload; tolerate old plain-text output. */
+function _payloadOf(raw, form) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  try {
+    const j = JSON.parse(s);
+    if (j && j.ok && j.data && typeof j.data.text === "string") return j.data;
+    if (j && typeof j.text === "string") return j;
+  } catch (e) {
+    /* 旧版本输出 */
+  }
+  return { text: s, metadata: { form, version, refs: [], due: 0, impacts: 0 } };
+}
+
+function _withBarChoice(meta) {
+  return Object.assign({}, meta || {}, { showTurnBar: CFG.showTurnBar });
+}
+
+/** Register the human-facing /qmemory slash command. */
+export function registerQmemoryCommand(ctx, getConfig) {
+  if (!ctx.commands || typeof ctx.commands.register !== "function") return false;
+  const definition = {
+    name: "qmemory",
+    description: "View qMemory review queue or report, or generate the full ledger page.",
+    input: { hint: "queue | report [--key K] | ledger", attachments: false },
+    async handler(invocation) {
+      const session = invocation && invocation.agent && invocation.agent.session;
+      const cwd = (session && session.header && session.header.cwd) || "";
+      if (!cwd) return { kind: "error", text: "当前会话没有 cwd，无法按项目定位 qMemory。" };
+      const raw = String((invocation && invocation.rawInput) || "").trim();
+      const parts = raw ? raw.split(/\s+/) : [];
+      const sub = parts[0] || "queue";
+      let args;
+      if (sub === "queue") args = ["review-queue"];
+      else if (sub === "report") args = ["report", "--format", "md", ...parts.slice(1)];
+      else if (sub === "ledger") args = ["ledger", "-o", "ledger/index.html"];
+      else return { kind: "error", text: "用法：/qmemory [queue | report [--key K] | ledger]" };
+      const config = typeof getConfig === "function" ? getConfig() : {};
+      const result = await runQmemory({
+        python: config.python || "python",
+        args,
+        cwd,
+        timeoutMs: Number(config.timeoutMs) > 0 ? Number(config.timeoutMs) : 8000,
+        signal: invocation && invocation.signal,
+      });
+      if (result.error === "aborted" || (result.signal && result.signal.aborted)) {
+        return { kind: "error", text: "qMemory 命令已取消。" };
+      }
+      if (result.error || result.status !== 0) {
+        const msg = String(result.error === "timeout" ? "qMemory 命令超时" :
+          (result.stderr || result.stdout || result.error || "qMemory 命令失败"));
+        return { kind: "error", text: msg.trim().slice(0, 1000) };
+      }
+      return { kind: "success", text: String(result.stdout || "").trim().slice(0, 60000) };
+    },
+  };
+  if (typeof ctx.effect === "function") ctx.effect(() => ctx.commands.register(definition));
+  else ctx.commands.register(definition);
   return true;
 }
 
@@ -311,12 +382,12 @@ export function maybeBrief(sid, agent, cwd) {
     _briefSent.set(key, today);
     return false;
   }
-  const txt = _run(["brief"], CFG.timeoutMs, cwd);
-  if (!txt) return false;
-  return tryInject(txt, agent, cwd, () => {
+  const payload = _payloadOf(_run(["brief", "--json"], CFG.timeoutMs, cwd), "brief");
+  if (!payload || !payload.text) return false;
+  return tryInject(payload.text, agent, cwd, () => {
     _briefSent.set(key, today);
     markBrief(key, root, today);
-  }, QMEMORY_SOURCE);
+  }, QMEMORY_SOURCE, _withBarChoice(payload.metadata));
 }
 
 /** 向上找项目库（.qmemory/qMemory.db）—— job tick 只在有库的项目里跑（不建空库）。 */
@@ -377,13 +448,15 @@ export function turnGate(q, agent, cwd, sid) {
     const cutoff = now - Math.max(CFG.gateEveryMs, 1000) * 60;
     for (const [k, t] of _gateAt) if (t < cutoff) _gateAt.delete(k);
   }
-  const args = ["gate"];
+  const args = ["gate", "--json"];
+  if (CFG.gateMaxTokens > 0) args.push("--max-tokens", String(CFG.gateMaxTokens));
   if (cwd) args.push("--cwd", cwd);
   if (process.env.QMEMORY_HARNESS) args.push("--harness", process.env.QMEMORY_HARNESS);
   args.push("--", q);
-  const txt = _run(args, CFG.timeoutMs, cwd);
-  if (!txt) return false;
-  return tryInject(txt, agent, cwd, undefined, QMEMORY_SOURCE);
+  const payload = _payloadOf(_run(args, CFG.timeoutMs, cwd), "gate");
+  if (!payload || !payload.text) return false;
+  return tryInject(payload.text, agent, cwd, undefined, QMEMORY_SOURCE,
+    _withBarChoice(payload.metadata));
 }
 
 function _rootOf(root) {
@@ -412,6 +485,11 @@ export function apply(ctx, config) {
   CFG.gateEveryMs = _positive(c.gateEveryMs, GATE_EVERY_MS);
   CFG.jobTickMs = _positive(c.jobTickMs, JOB_TICK_MS);
   CFG.timeoutMs = _positive(c.timeoutMs, TIMEOUT_MS);
+  CFG.showTurnBar = c.showTurnBar === "always" || c.showTurnBar === "off"
+    ? c.showTurnBar : "actionable";
+  CFG.writePolicy = c.writePolicy === "direct" ? "direct" : "ask";
+  CFG.gateMaxTokens = (typeof c.gateMaxTokens === "number" && Number.isFinite(c.gateMaxTokens)
+    && c.gateMaxTokens > 0) ? Math.floor(c.gateMaxTokens) : 0;
   if (ROOT) {
     try {
       mkdirSync(join(ROOT, ".qmemory"), { recursive: true });
@@ -440,7 +518,17 @@ export function apply(ctx, config) {
       _log(`event err ${e && e.message}`, (session && session.header && session.header.cwd) || "");
     }
   });
-  _log("hooks bound (session/event: user/message → gate + brief)");
+  if (CFG.enabled) {
+    try {
+      registerQmemoryApproval(ctx, () => ({ writePolicy: CFG.writePolicy }));
+      const n = registerQmemoryTools(ctx, () => ({ python: PY, timeoutMs: CFG.timeoutMs }));
+      registerQmemoryCommand(ctx, () => ({ python: PY, timeoutMs: CFG.timeoutMs }));
+      _log(`tools registered=${n} writePolicy=${CFG.writePolicy}`);
+    } catch (e) {
+      _log(`tools register err ${e && e.message}`);
+    }
+  }
+  _log("hooks bound (session/event + tools)");
 }
 
 export default { name, version, inject, apply, Config };

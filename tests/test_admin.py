@@ -175,6 +175,36 @@ class TestAdmin(unittest.TestCase):
             st.node_put("new", "c")
         st.close()
 
+    def test_ledger_route(self):
+        code, body = _req(self.base + "/ledger")
+        self.assertEqual(code, 200)
+        self.assertIn("判断台账", body)
+        self.assertIn("k.pb", body)
+
+
+class TestAdminSchemaUpgrade(unittest.TestCase):
+    def test_old_schema_readonly_api_has_visible_upgrade_hint(self):
+        """A16：旧 v2 库只读打开时，admin API 给出明确 409，而不是 500/no such column。"""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            db = str(Path(d) / ".qmemory" / "qMemory.db")
+            st = Store(db)
+            st.meta_set("schema_version", "2")
+            st.close()
+            srv, _tok = admin.make_server(db, port=0, readonly=True, token="t-secret")
+            th = threading.Thread(target=srv.serve_forever, daemon=True)
+            th.start()
+            try:
+                base = "http://127.0.0.1:%d" % srv.server_address[1]
+                code, body = _req(base + "/api/system")
+                self.assertEqual(code, 409)
+                data = json.loads(body)
+                self.assertEqual(data["code"], "schema_upgrade_required")
+                self.assertIn("schema=2", data["error"])
+                self.assertNotIn("no such column", data["error"].lower())
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

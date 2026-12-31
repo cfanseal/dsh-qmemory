@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _base import TODAY, StoreCase  # noqa: E402
 
-from qmemory.core import gate  # noqa: E402
+from qmemory.core import gate, verify  # noqa: E402
 
 
 class TestGate(StoreCase):
@@ -42,6 +42,32 @@ class TestGate(StoreCase):
         self.assertIn("qMemory brief", out)
         self.assertIn("k.pb", out)
         self.assertLessEqual(len(out), 500)
+
+    def test_structured_metadata(self):
+        self.add("k.pb", "PB 分位刻画估值位置", trigger="PB分位")
+        verify.add_assertion(self.store, "到期断言", "2026-12-01", key="k.pb")
+        text, meta = gate.turn_scoped_meta([("project", self.store)], "PB 分位", today=TODAY)
+        self.assertIn("k.pb", text)
+        self.assertEqual(meta["form"], "gate")
+        self.assertEqual(meta["refs"], ["k.pb"])
+        self.assertEqual(meta["due"], 1)
+        self.assertEqual(meta["impacts"], 0)
+        self.assertTrue(meta["version"])
+        btext, bmeta = gate.brief_meta(self.store, today=TODAY)
+        self.assertIn("qMemory brief", btext)
+        self.assertEqual(bmeta["form"], "brief")
+        self.assertIn("k.pb", bmeta["refs"])
+
+    def test_token_budget(self):
+        for i in range(20):
+            self.add("n%d" % i, "alpha 判断 %d 内容" % i, trigger="alpha")
+        _, full = gate.turn_scoped_meta([("project", self.store)], "alpha", today=TODAY)
+        text, meta = gate.turn_scoped_meta(
+            [("project", self.store)], "alpha", today=TODAY, max_tokens=80)
+        self.assertEqual(meta["budget_tokens"], 80)
+        self.assertLessEqual(meta["approx_tokens"], 80)
+        self.assertLess(len(meta["refs"]), len(full["refs"]))
+        self.assertIn("【qMemory 回想】", text)
 
 
 if __name__ == "__main__":

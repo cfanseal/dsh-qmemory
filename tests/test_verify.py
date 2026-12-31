@@ -28,7 +28,7 @@ class TestAssertions(StoreCase):
     def test_judge_true_sets_supported(self):
         self.add("inv.y", "另一个判断")
         aid = verify.add_assertion(self.store, "该判断成立", "2026-12-01", key="inv.y")
-        verify.judge_assertion(self.store, aid, "true")
+        verify.judge_assertion(self.store, aid, "true", note="证据支持")
         self.assertEqual(self.store.node_get("inv.y")["verdict"], "supported")
         # 已判的断言不再出现在到期列表
         self.assertEqual([a["id"] for a in verify.due_assertions(self.store, TODAY)], [])

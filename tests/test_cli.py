@@ -28,6 +28,23 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(rc, expect, "stderr=%s" % err.getvalue())
         return out.getvalue()
 
+    def test_brief_does_not_create_db_without_project(self):
+        """QM-63：只有 AGENTS.md、没有项目库时，brief 不应建空库。"""
+        proj = os.path.join(self.tmp.name, "rawproj")
+        os.makedirs(proj)
+        Path(proj, "AGENTS.md").write_text("<!-- qMemory:on -->\n", encoding="utf-8")
+        old = os.getcwd()
+        os.chdir(proj)
+        try:
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cli.main(["brief"])
+            self.assertEqual(rc, 0, err.getvalue())
+            self.assertEqual(out.getvalue(), "")
+            self.assertFalse(os.path.exists(os.path.join(proj, ".qmemory")))
+        finally:
+            os.chdir(old)
+
     def test_add_requires_falsified_by(self):
         self.run_cli("init")
         out = io.StringIO()

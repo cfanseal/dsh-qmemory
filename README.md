@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **151 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 12 条） |
+| 单元测试 | **225 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -25,8 +25,8 @@
 它只做三件很多项目**没有成套做**的事：
 
 1. **知识星图（可推演）** —— 节点有亮度/星等，边有四类（语义 / 张力 / 待解 / 共现），一组连通节点 = 星座；每个数字都能点开看公式。
-2. **量化评价（一切可量）** —— 7 个可复跑指标（6 核心 + 任务成功率）+ 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
-3. **验证闭环（说得对不对）** —— 写知识必填 `falsified_by`（什么证据会证伪它）+ `as_of`（时效）；到期断言要判；判 false → 节点 `verdict=falsified`。
+2. **量化评价（一切可量）** —— 12 个可复跑指标（7 个既有 + 4 个判断台账指标 + 置信度 Brier）+ 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
+3. **验证闭环（说得对不对）** —— 写知识必填 `falsified_by`（什么证据会证伪它）+ `as_of`（时效）；到期断言与 stale 节点进入复核队列；`review` 是 verdict 唯一入口；`falsified` 沿 forward 边生成 impact，人工收口。
 
 **三条边界（做 / 不做）**
 
@@ -56,6 +56,8 @@ qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
   --as-of 2026-12-30 --falsified-by "若 PB 分位与未来一年收益长期无关则证伪"
 qmemory search "估值位置怎么看"                          # 只记 shown（展示）
 qmemory use inv.pb --outcome accepted                    # 采用 → hits+1
+qmemory review-queue                                      # 到期断言 / stale 节点 / open impacts
+qmemory review inv.pb --decision supported --evidence "…"
 qmemory stat                                             # 量化总览（每指标带口径）
 qmemory export --dir memory                              # 导出可观察的 memory/ 目录
 qmemory ui -o ui/index.html                              # 单文件静态星图
@@ -83,8 +85,8 @@ python examples/quickstart.py
     └───────────────────────── ┘      └─────────────┬────────────┘
                 ▲                                    ▼
        ┌────────┴────────┐                 ┌────────────────────┐
-       │  revise（新 claim │                 │ verify：断言到期 → 判 │
-       │  → 新版本，旧版降权）│                 │ true/false → verdict │
+       │  revise（新 claim │                 │ review：复核队列 →     │
+       │  → 新版本，旧版降权）│                 │ supported/falsified    │
        └─────────────────┘                 └────────────────────┘
                 ▲                                    │
                 └──── emerge（张力/待解/孤立 → 候选，人点头才成星）
@@ -93,7 +95,7 @@ python examples/quickstart.py
 - **展示 ≠ 采用**（继承自 DSH Brain3.8X）：`search` / `gate` 只加 `shown`；`use` 才加 `hits`（用一次 → 亮度↑）。
 - **修订不删旧版**：`revise K --new-claim "…"` 生成新节点（`supersedes=K`），旧节点 `stage=superseded`（亮度 ×0.3）。
 - **涌现有闸门**：张力边 / 无连接的 `question` / 亮而孤立 → 只落 `candidates`；`emerge accept|dismiss` 才算数。
-- **验证闭环**：`assert add … --due` → `verify` → `assert judge <id> true|false`（false 回写 `verdict=falsified`）。
+- **验证闭环**：`assert add … --due` → `review-queue` → `review <key> --decision supported|falsified --evidence …`（`review` 是 verdict 唯一入口，`assert judge` 只是兼容转调）。`falsified` 不自动改下游 verdict，只生成 open impacts，人工收口；`reopen` 可把 `falsified` 退回 `pending`。
 
 ---
 
@@ -121,6 +123,8 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 四类边：`semantic`（语义：supports / same_mechanism / same_family / migrates / applies）、
 `tension`（张力：contradicts / juxtaposes）、`pending`（待解：asks）、`cooccur`（共现：机器边，权重 0.2）。
 
+**边方向（0.6）**：`a --rel--> b` 表示 a 对 b 的关系。`supports` = a 支持 b，`applies` = a 适用于 b，`migrates` = a 迁移到 b。影响传播只走 `direction='forward'` 的语义边（supports/applies/migrates，默认 2 跳）与 1 跳 contradicts；`direction='legacy'` 的存量边不自动传播。新 `qmemory link` 写 forward，重跑 link 即可确认存量边方向；`qmemory audit` 会列出 `legacy-edge-direction`。
+
 **星座** = 连通分量（≥3 个 active/settled 节点；共现边不参与连通）。
 
 **检索** = 词面（BM25 风格：`trigger 1.8 > title 1.5 > claim 1.0 > body 0.6`）
@@ -131,9 +135,11 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 有 embedding：0.50·norm(text) + 0.20·norm(edge) + 0.15·brightness + 0.15·cosine
 ```
 
+**本地 embedding provider（0.9.1）**：配置 `QMEMORY_EMBEDDER_CMD` 为一个本地命令；qMemory 把文本写 stdin，读取 stdout 的 JSON 数字数组（也接受 `{"embedding":[...]}`）。没有第三方依赖、不走 shell；`search` / MCP / gate 使用它，gate 在 provider 失败时回退词面。未配置时检索行为与之前完全一致。
+
 ---
 
-## 5. 量化：7 个指标 + 星图健康度
+## 5. 量化：12 个指标 + 星图健康度
 
 `qmemory stat` 每个指标都带公式（代码里 `score.METRICS[name]["formula"]`）：
 
@@ -146,6 +152,11 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 | 边密度 | edges / nodes（同时给有效边占比 = weight>0 的边 / 全部边） |
 | 涌现候选转化率 | accepted 候选 / (accepted + dismissed 候选) |
 | 任务成功率（0.4） | `jobs/runs.jsonl` 里 status==ok 的 run 数 / 全部 run 数（0 个 run → None） |
+| 证伪条件覆盖率（0.6） | active/settled judgment 中 falsified_by 与 as_of 都非空的数量 / active/settled judgment 总数 |
+| 按期复核率（0.6） | status∈{true,false} 且 due 非空的断言中，`judged_at[:10] <= 原始 asserts.due` 的比例；void 不计 |
+| 未收口影响数（0.6） | `impacts.status='open'` 的行数（整数，越低越好） |
+| 待复核队列数（0.6） | `review_queue(today).total` = open impacts + 到期断言 + stale 节点 + 孤儿断言（整数） |
+| 置信度 Brier（0.7） | 当前 supported/falsified 节点取最近一条带 `confidence_after` 的复核：`mean((confidence_after-outcome)^2)`；无样本→None；越低越好 |
 
 **星图健康度** = `0.4×有效边占比 + 0.3×亮节点占比(brightness≥0.5) + 0.3×(1−过期未复员率)`
 
@@ -157,12 +168,14 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 
 | 表 | 作用 | 关键列 |
 |---|---|---|
-| `nodes` | 知识节点 | key / kind / claim / body / trigger / stage / as_of / falsified_by / verdict / hits / shown / rejected / brightness / stars / supersedes / superseded_by |
-| `edges` | 边 | a / b / rel / kind4 / strength / weight / cross_validate / evidence |
+| `nodes` | 知识节点 | key / kind / claim / body / trigger / stage / as_of / falsified_by / verdict / confidence / archived_at / archive_reason / hits / shown / rejected / brightness / stars / supersedes / superseded_by |
+| `edges` | 边 | a / b / rel / kind4 / direction(forward\|legacy) / strength / weight / cross_validate / evidence |
 | `uses` | 采用明细 | key / used_at / outcome(accepted\|rejected) / right / judged_at |
-| `asserts` | 到期断言 | group_name / text / key / due / status(pending\|true\|false\|void) / note |
+| `asserts` | 到期断言 | group_name / text / key / migrated_from / due（复核永远不改写）/ status(pending\|true\|false\|void) / note |
 | `candidates` | 涌现候选 | fp / kind(tension\|question\|isolated) / payload / status(open\|accepted\|dismissed) |
 | `findings` | 审计发现 | fid / rule / level / detail / status(open\|fixed\|waived) |
+| `reviews` | 复核记录（不可变） | key / assert_id / decision / evidence / note / actor / requested_by / previous_verdict / next_verdict / due_after / confidence_after / request_id UNIQUE / created_at |
+| `impacts` | 影响传播 | source_key / target_key / reason / source_ref / depth / path / status(open\|reviewed\|ignored) / fp（open 部分唯一） |
 | `meta` | 元信息 | schema_version / created_at |
 
 **知识库纯 DB**：`memory/` 目录是 `qmemory export` 出来的观察视图（每节点一个 `.md` + `INDEX.md` + `_star_map.json`），
@@ -176,30 +189,49 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 qmemory init                                          初始化项目记忆库
 qmemory add "claim" --trigger "…" --as-of … --falsified-by "…"
 qmemory get <key> [--json]
+qmemory get <key> --full --json                       节点 + 边/断言/复核/影响
 qmemory search "<query>" [-k 6] [--all] [--json]
 qmemory use <key> --outcome accepted|rejected [--right true|false]
 qmemory judge <use_id> right|wrong
 qmemory link A B --rel supports [--kind4 …] [--strength 3] [--evidence "…"]
 qmemory edges [--key K]
 qmemory revise <key> --note "…" | --new-claim "…"
+qmemory revise <key> --new-claim "…" [--new-proposition]
 qmemory assert add "…" --due YYYY-MM-DD [--key K]
 qmemory assert list [--due] ｜ assert judge <id> true|false
 qmemory verify [--today …] [--ttl-days 90]
+qmemory review <key> --decision supported|falsified|inconclusive|void|deferred|reopen \
+  [--evidence "…"] [--assert ID] [--due-after YYYY-MM-DD] [--note "…"] [--json]
+qmemory review-queue [--today …] [--json]              到期断言 / stale / open impacts / 孤儿断言
+qmemory impact list [--open|--all] [--json]
+qmemory impact resolve <id> --status reviewed|ignored [--note "…"]
+qmemory report [--key K] [--scope S] [--since …] [--until …] [--as-of …] [--format md|json] [--redact]
+qmemory calibration [--json]                           置信度校准（Brier / ECE / 分桶）
+qmemory archive <key> [--reason "…"]                   归档（stage=retired；不再默认检索）
+qmemory restore <key>                                 恢复归档节点
+qmemory delete <key> [--reason "…"]                    软删除（留痕、可 restore）
 qmemory refresh                                       重算亮度/边权/星等
 qmemory emerge [scan] ｜ emerge accept <id> ｜ emerge dismiss <id>
 qmemory stat [--json]                                 量化总览（每指标带口径）
 qmemory audit [run|list|waive <fid>]                  审计台
 qmemory export --dir memory ｜ import --dir memory
 qmemory ui -o ui/index.html                           静态星图
+qmemory ledger -o ledger/index.html                   完整判断台账页（离线 HTML）
+qmemory mcp [--allow-write]                           MCP stdio 服务（默认只读）
+qmemory bundle export --out qmemory-bundle.json       可移植备份/迁移（JSON + SHA-256）
+qmemory bundle import --in qmemory-bundle.json [--merge]
+qmemory sync serve [--host 127.0.0.1] [--port 8790] [--token …]
+qmemory trail verify [--json] ｜ trail tail [-n 20]
+qmemory sync push https://host --name proj --token …  ｜ sync pull … [--merge] ｜ sync status …
 qmemory bench [--golden …] [--out docs/BENCHMARK.md]
-qmemory gate "<本轮问题>" --cwd <会话目录> ｜ qmemory brief   （DSH 插件用；--cwd 按项目路由）
+qmemory gate "<本轮问题>" --cwd <会话目录> [--json] ｜ qmemory brief [--json]   （DSH 插件用；--cwd 按项目路由）
 qmemory domains                                        四层域：project / shared / profile / harness
 qmemory migrate-scope [--move]                         0.2→0.3：default→project（--move 搬 shared/profile 行）
 qmemory last [--json]                                  回合记忆栏：上一轮 gate 注入了什么
 qmemory job add "巡检" --when "daily 08:30" --do verify 定时任务（0.4；session/event 触发，无 daemon）
 qmemory job list | tick [--dry] | log [--job ID] | pause <id> | resume <id>
 qmemory job fanout "<任务>" --targets 3                派蜂请求落盘 .qmemory/jobs/fanout/
-qmemory serve [--port 8765] [--read-only]              本地管理台（0.5；仅 127.0.0.1 + token）
+qmemory serve [--port 8765] [--read-only]              本地管理台（0.5；仅 127.0.0.1 + token；/ledger）
 ```
 
 **多域（0.3）**：`profile`（`~/.qmemory/profile.db`，个人）· `shared`（`~/.qmemory/shared.db`，团队）·
@@ -219,12 +251,14 @@ gate 各域各自 recall → 加权 RRF（`Σ w/(60+rank)`，w=project 1.0 / har
 - 展示：`locale/en.json` + `locale/zh.json` + `icon.svg` + `docs/DETAIL*.md`（Plugin Manager 里显示标题、说明和详情页）
 - 会话开关：该会话 `AGENTS.md` 里有 `<!-- qMemory:on -->` 才启用（**qMemory 独立开关**，项目只需这一行；可用 `QMEMORY_MARK` 环境变量覆盖）
 - 路由（0.3）：`qmemory gate ... --cwd <session cwd>`，按项目找 `.qmemory/`；cwd 缺失 → fail-closed（不注入）
-- 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（role=user、`source.kind=qmemory` 的自动消息）
-- 聊天 UI：非 `user` 来源不进入待处理 steering 列表；`client.js` 再用 Conversation 的 `exclusive` 事件定义认领这些消息，**正常注入气泡不显示**；消息仍在会话日志与模型历史里，回放/fork 不受影响。子进程失败提示仍用 user 来源，仍然显示
+- 每轮 `user/message` → `python -m qmemory gate --json "<本轮问题>"` → 注入「回想 + 一条规则」（role=user、`source.kind=qmemory` 的自动消息；source.metadata 带 refs / due / impacts / version / form）
+- 聊天 UI：非 `user` 来源不进入待处理 steering 列表；`client.js` 再用 Conversation 的 `exclusive` 事件定义认领这些消息，**正常注入气泡不显示**；消息仍在会话日志与模型历史里，回放/fork 不受影响。默认 `showTurnBar=actionable`：仅 due 或 impacts 非空时，把该注入渲染成紧凑记忆条（不恢复用户气泡）；`always`/`off` 可配；子进程失败提示仍用 user 来源，仍然显示
 - 会话首轮 → `python -m qmemory brief`（每会话每个本地日最多一次；注入成功后才按项目落 `.qmemory/brief_sent.json`）
 - 日志 / brief 状态落**会话项目**的 `.qmemory/`（不再写进 profile 目录）；gate 节流按会话计，不跨会话互相抑制
 - 子进程失败时在本会话注入一次性提示（同会话/命令/错误不重复），详细原因写项目日志
-- 配置项（带默认值）：`enabled` · `gate` · `brief` · `inject` · `jobTick` · `gateEveryMs` · `jobTickMs` · `timeoutMs` · `root` · `python`；详见 [`qmemory/plugin/README.md`](qmemory/plugin/README.md)
+- 判断台账工具（Host 侧注册，共 13 个）：0.6 的 `qmemory_search` / `qmemory_get` / `qmemory_review_queue` / `qmemory_add` / `qmemory_review` / `qmemory_revise` / `qmemory_use` / `qmemory_audit` / `qmemory_report`，以及 0.7/0.9 的 `qmemory_calibration` / `qmemory_archive` / `qmemory_restore` / `qmemory_delete`。写工具（add/review/revise/archive/restore/delete）默认 `writePolicy=ask`，由 DSH 工具审批强制；`direct` 仅显式 opt-in；读工具与 use 不审批。工具用异步子进程、无 shell 拼接
+- 人类命令 `/qmemory`：`/qmemory queue` 看复核队列、`/qmemory report [--key K]` 看 Markdown 报告、`/qmemory ledger` 生成 `ledger/index.html`；由会话的 `commands` 服务注册，不走模型工具审批
+- 配置项（带默认值）：`enabled` · `gate` · `brief` · `inject` · `jobTick` · `gateEveryMs` · `jobTickMs` · `timeoutMs` · `root` · `python` · `showTurnBar` · `writePolicy` · `gateMaxTokens`；详见 [`qmemory/plugin/README.md`](qmemory/plugin/README.md)
 
 ```bash
 # 方式 A：DSH 插件页 → Add plugin → 选 qmemory/plugin（推荐，link 安装）
@@ -233,13 +267,24 @@ python qmemory/plugin/install.py --profile desktop
 python qmemory/plugin/install.py --disable / --enable / --uninstall
 ```
 
+### MCP、可移植备份与最小同步（0.8/0.9）
+
+- `qmemory mcp`：在 stdio 上提供 MCP JSON-RPC（`initialize` / `tools/list` / `tools/call` / `ping`）。
+  默认只读；写工具（add/review/revise/use）只有加 `--allow-write` 才被发现并执行。适合接到任意 MCP 客户端。
+- `qmemory bundle export --out qmemory-bundle.json`：导出所有表；`import --in …` 导入到空库，非空库默认拒绝，
+  `--merge` 才覆盖合并。bundle 用 SHA-256 校验完整性，**不加密**；在线多机同步仍不在当前版本。
+- `qmemory sync serve` + `push/pull/status`：0.9 的最小在线同步。默认只绑 127.0.0.1，必须 Bearer token；
+  传输 bundle、SHA-256 校验、pull 到非空库需 `--merge`。0.9.2 起可选 TLS：`serve --tls-cert/--tls-key`，
+  客户端用 `--cafile` 验证（或显式 `--insecure` 仅用于测试）。0.9.4 起 push 带乐观并发控制：
+  远端 hash 变了会拒绝；确需覆盖用 `--force`。它**仍不是 CRDT**。
+
 本项目自己的 `AGENTS.md` 只有一行开关 + 四条纪律 + 命令表 —— **对 agent 的依赖只有一个开关**。
 
 ---
 
 ## 9. 与 dsh-mnemon 的对照
 
-设计出发点是 2026-12-29 / 12-30 的内部审计稿（`dsh-mnemon 1.0.8`：16 维均分 7.6）：
+设计出发点是 2026-12-29 / 12-30 的内部审计稿（`dsh-mnemon 1.0.8`：16 维均分 7.13，R03 复算）：
 
 - **不跟它拼** 抽象 / 分层 / 注入预算 / 同步 / 生态（让它）；
 - **专打** 检索 / 反馈 / 验证 / 审计 四维：mnemon 在审计稿里是 6 / 4 / 2 / 7，qMemory 的设计目标是 9+；
@@ -260,16 +305,27 @@ qMemory/
 ├── qmemory/                    # Python 包（0 依赖）
 │   ├── __init__.py             # 版本 + 公开 API re-export
 │   ├── __main__.py             # python -m qmemory
-│   ├── core/                   # ① 核心实现（20 个模块，六层：存储→星图→回路→量化→观察→入口）
-│   │   ├── store.py            # SQLite 七张表 + CRUD（含 readonly 连接 / kind·端点校验）
+│   ├── core/                   # ① 核心实现（31 个模块，六层：存储→星图→回路→量化→观察→入口）
+│   │   ├── store.py            # SQLite 九张表（含 meta；schema v4；事务/迁移/readonly 检查）
 │   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
 │   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding（相关度下限 / scope 过滤）
 │   │   ├── feedback.py         # shown / use / judge / 采用统计
 │   │   ├── revise.py           # remember（必填三件套）/ revise / 冲突提醒
-│   │   ├── verify.py           # 断言 / 到期 / 过期未复员
+│   │   ├── verify.py           # 断言 / effective_due / 过期未复员（转 review 兼容）
+│   │   ├── review.py           # 0.6 复核状态机 / review_queue / reopen
+│   │   ├── impact.py           # 0.6 forward 影响传播 / fp 去重 / 收口
+│   │   ├── report.py           # 0.6 审计报告（Markdown/JSON/redact）
+│   │   ├── calibration.py      # 0.7 置信度校准（Brier/ECE）
+│   │   ├── archive.py          # 0.7 归档/恢复/软删除
+│   │   ├── ledger_ui.py        # 0.7 完整判断台账页（离线 HTML）
+│   │   ├── mcp.py              # 0.8 MCP stdio 服务（默认只读）
+│   │   ├── bundle.py           # 0.8 可移植备份 bundle（SHA-256）
+│   │   ├── sync.py             # 0.9 最小在线同步（HTTP + token + bundle）
+│   │   ├── embeddings.py       # 0.9.1 可插拔本地 embedding provider
+│   │   ├── views.py            # 0.9.3 Source / RRFStrategy / token budget
 │   │   ├── emerge.py           # 涌现候选 scan / accept（有动作）/ dismiss
-│   │   ├── score.py            # 7 指标 + 健康度 + 公式
-│   │   ├── audit.py            # 审计台（12 条规则，含 scope-mismatch / cross-scope-dupe）
+│   │   ├── score.py            # 12 指标 + 健康度 + 公式
+│   │   ├── audit.py            # 审计台（13 条规则，含 legacy-edge-direction）
 │   │   ├── export.py           # memory/ 导出 + 回灌（文件名带 key 短 hash）
 │   │   ├── ui.py               # 单文件静态星图
 │   │   ├── gate.py             # 插件每轮注入（多域加权 RRF）/ brief
@@ -283,10 +339,10 @@ qMemory/
 │   └── plugin/                 # ② DSH 薄壳插件（随包分发，不单独占顶层）
 │       ├── cordis.patch.yml
 │       ├── package.json
-│       ├── lib/index.js
+│       ├── lib/{index.js,runner.js,tools.js}
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 151 个单元测试（19 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 225 个单元测试（28 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -309,20 +365,31 @@ qMemory/
 - **0.3**：多域（profile / shared / project）+ 按项目路由（`gate --cwd`）；31 条审计缺陷清零（相关度下限、edge 不掩种子、rel 0.7…）
 - **0.4**：harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon、session/event 触发）· `fanout`
 - **0.5**：`qmemory serve` 本地管理台（只绑 127.0.0.1 + token + 只读模式）· 回合记忆栏 `qmemory last` · `audit.log` sha 链
-- **0.5.1（当前）**：DSH 插件打磨 —— `engines.dsh` / 原生 Config schema、locale + 图标 + 详情页、项目级日志与 brief 状态、按会话节流、失败可见提示；Host 用 `source.kind=qmemory` 并配合 Client 半壳隐藏正常注入气泡（模型仍可见、回放不变）
-- **0.6**：星等/衰减的时间轴回放、`qmemory diff` 快照对比、embedding provider 插件接口、PyPI / MCP 适配
+- **0.5.1**：DSH 插件打磨 —— `engines.dsh` / 原生 Config schema、locale + 图标 + 详情页、项目级日志与 brief 状态、按会话节流、失败可见提示；Host 用 `source.kind=qmemory` 并配合 Client 半壳隐藏正常注入气泡（模型仍可见、回放不变）
+- **0.6.0**：可证伪判断台账 —— SQLite v3（reviews / impacts / confidence / edge direction / assert migration）；review 状态机与 `reopen`；影响传播与人工收口；review queue / effective due；`review` / `review-queue` / `impact` / `report` CLI；9 个 DSH 工具与 Host 审批；source metadata 与紧凑记忆条；11 指标
+- **0.7.0**：判断台账继续补全 —— schema v4 归档字段；置信度校准 Brier/ECE；`calibration` / `archive` / `restore` / `delete` / `ledger`；完整判断台账离线页与管理台 `/ledger`；ruff/mypy/wheel/CI 验证
+- **0.8.0**：平台接口起步 —— MCP stdio 服务（默认只读，`--allow-write` 才开放写工具）；可移植 bundle 备份/迁移（SHA-256 校验）；JSON-RPC tools/list、tools/call
+- **0.9.0**：最小在线同步 —— `qmemory sync serve/push/pull/status`；HTTP + Bearer token、bundle SHA-256、显式 merge；默认只绑 127.0.0.1，不提供 TLS；DSH 工具扩到 13 个
+- **0.9.1**：可插拔本地 embedding provider —— `QMEMORY_EMBEDDER_CMD` 本地命令基于 stdin/stdout JSON 编码；`search`、MCP、gate 接入，gate 在 provider 失败时回退词面
+- **0.9.2**：同步支持可选 TLS（服务端 cert/key、客户端 CA/`--insecure`）；`trail verify/tail` 审计链校验
+- **0.9.3**：Source/RRFStrategy/View 分层；gate 可选 `gateMaxTokens` token 预算与 `approx_tokens` 元数据；DSH 插件可配 `gateMaxTokens`
+- **0.9.4**：同步 push 的乐观并发控制（`If-Match`/`If-None-Match`，冲突 409，`--force` 显式覆盖）；同步游标不进 bundle
+- **0.9.5（当前）**：DSH 原生 `/qmemory` 会话命令（queue/report/ledger），Client/CLI 之外的第三种入口
+- **1.0（计划）**：星等/衰减时间轴回放、`qmemory diff` 快照对比、完整 DSH 台账页、CRDT/冲突合并
 
 ---
 
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 151 passed
-python -m unittest discover -s tests      # 同样 151 个（标准库，无第三方依赖）
+python -m pytest -q                       # 225 passed
+python -m unittest discover -s tests      # 同样 225 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 
 CI：`.github/workflows/ci.yml`（Python 3.11 / 3.12 上跑 unittest + bench）。
+
+审计准备：R11 证据包见 [`docs/AUDIT_READINESS_0.9.5.md`](docs/AUDIT_READINESS_0.9.5.md)（自评 16 维、复跑命令与未关闭缺口）。
 
 ## License
 

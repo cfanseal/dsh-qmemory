@@ -14,9 +14,10 @@ from . import graph
 from .util import safe_filename, sha1_short
 
 FRONT_FIELDS = (
-    "key", "kind", "scope", "stage", "verdict", "as_of", "falsified_by",
+    "key", "kind", "scope", "stage", "verdict", "confidence", "as_of", "falsified_by",
     "tags", "entities", "trigger", "hits", "shown", "rejected", "revise_count",
     "supersedes", "superseded_by", "origin", "brightness", "stars", "created_at", "updated_at",
+    "archived_at", "archive_reason",
 )
 
 
@@ -40,9 +41,9 @@ def node_markdown(store, node: dict) -> str:
         for e in edges:
             other = e["b"] if e["a"] == node["key"] else e["a"]
             direction = "→" if e["a"] == node["key"] else "←"
-            lines.append("- %s %s %s (weight %.3f, strength %s, kind4 %s)" % (
+            lines.append("- %s %s %s (weight %.3f, strength %s, kind4 %s, direction %s)" % (
                 e["rel"], direction, other, float(e.get("weight") or 0),
-                e.get("strength"), e.get("kind4")))
+                e.get("strength"), e.get("kind4"), e.get("direction")))
         lines.append("")
     uses = store.use_list(key=node["key"], limit=20)
     if uses:
@@ -68,12 +69,13 @@ def export_markdown(store, out_dir, *, today=None) -> dict:
         p.write_text(node_markdown(store, n), encoding="utf-8", newline="\n")
 
     # INDEX.md
-    rows = ["| key | kind | 星等 | 亮度 | hits | verdict | as_of | 标题 |",
-            "|---|---|---:|---:|---:|---|---|---|"]
+    rows = ["| key | kind | 星等 | 亮度 | hits | verdict | confidence | as_of | 标题 |",
+            "|---|---|---:|---:|---:|---|---:|---|---|"]
     for n in sorted(nodes, key=lambda x: (-(x.get("brightness") or 0), x["key"])):
-        rows.append("| %s | %s | %s | %.2f | %s | %s | %s | %s |" % (
+        rows.append("| %s | %s | %s | %.2f | %s | %s | %s | %s | %s |" % (
             n["key"], n["kind"], n.get("stars", 1), float(n.get("brightness") or 0),
-            n.get("hits", 0), n.get("verdict"), n.get("as_of") or "—",
+            n.get("hits", 0), n.get("verdict"), n.get("confidence"),
+            n.get("as_of") or "—",
             (n.get("title") or "").replace("|", "/")))
     idx = "\n".join([
         "# qMemory · memory 导出索引",
@@ -155,6 +157,11 @@ def import_markdown(store, in_dir) -> dict:
             skipped += 1
             continue
         exists = store.node_get(key) is not None
+        try:
+            confidence = (float(fm["confidence"])
+                          if fm.get("confidence") not in (None, "") else None)
+        except (TypeError, ValueError):
+            confidence = None
         store.node_put(
             key, d["claim"],
             kind=fm.get("kind") or None,
@@ -170,6 +177,9 @@ def import_markdown(store, in_dir) -> dict:
             scope=fm.get("scope") or None,
             supersedes=fm.get("supersedes") if fm.get("supersedes") else None,
             origin=fm.get("origin") if fm.get("origin") else None,
+            confidence=confidence,
+            archived_at=fm.get("archived_at") if fm.get("archived_at") else None,
+            archive_reason=fm.get("archive_reason") if fm.get("archive_reason") else None,
         )
         if exists:
             updated += 1

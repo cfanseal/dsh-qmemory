@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dsh-qMemory — 会自我校验、可量化的记忆星图</title>
-<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、四层域跨项目共享、7 个量化指标、验证闭环、本地管理台。">
+<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、四层域跨项目共享、11 个量化指标、判断台账、验证闭环、本地管理台。">
 <meta property="og:title" content="dsh-qMemory — 会自我校验、可量化的记忆星图">
 <meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。">
 <meta property="og:type" content="website">
@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.5.1</span>
+    <span class="ver">v0.9.5</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
@@ -297,12 +297,12 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <article class="card">
         <div class="icon" aria-hidden="true">◔</div>
         <h3>一切可量化</h3>
-        <p>7 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
+        <p>11 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
       </article>
       <article class="card">
         <div class="icon" aria-hidden="true">✓</div>
         <h3>验证闭环：说得对不对</h3>
-        <p>写知识必填 <code>as_of</code>（时效）+ <code>falsified_by</code>（什么证据会证伪它）。到期断言要判真伪，判 <code>false</code> → 节点 <code>verdict=falsified</code>。</p>
+        <p>写知识必填 <code>as_of</code>（时效）+ <code>falsified_by</code>（什么证据会证伪它）。<code>review</code> 是 verdict 唯一入口；<code>falsified</code> 沿 forward 边生成 impacts，人工收口；<code>reopen</code> 可重开复核。</p>
       </article>
       <article class="card">
         <div class="icon" aria-hidden="true">❖</div>
@@ -344,9 +344,9 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </div>
       <div class="node">
         <span class="tag">⑤ 验证</span>
-        <div class="n">verify</div>
-        <h3>到期断言要判</h3>
-        <p><code>assert judge &lt;id&gt; true|false</code>；判 <code>false</code> → <code>verdict=falsified</code>。</p>
+        <div class="n">review</div>
+        <h3>到期判断要复核</h3>
+        <p><code>review-queue</code> → <code>review</code>；<code>falsified</code> 不自动改下游，只生成 open impacts。</p>
       </div>
       <div class="node">
         <span class="tag">⑥ 涌现</span>
@@ -356,7 +356,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </div>
     </div>
 
-    <div class="callout"><b>四条纪律</b>　写知识必填 <code>as_of</code> + <code>falsified_by</code> · 展示 ≠ 采用 · 判断错了别删（<code>revise</code>） · 到期断言要判（<code>verify</code>）</div>
+    <div class="callout"><b>四条纪律</b>　写知识必填 <code>as_of</code> + <code>falsified_by</code> · 展示 ≠ 采用 · 判断错了别删（<code>revise</code>） · 到期复核（<code>review</code>）</div>
   </section>
 
   <section id="scopes" class="reveal" aria-labelledby="scopes-title">
@@ -476,7 +476,7 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
 
   <section id="metrics" class="reveal" aria-labelledby="metrics-title">
     <div class="kicker">METRICS</div>
-    <h2 id="metrics-title">7 个指标 + 星图健康度</h2>
+    <h2 id="metrics-title">12 个指标 + 星图健康度</h2>
     <p class="sub">每个指标都带着口径公式（代码里 <code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表，<code>qmemory bench</code> 复跑召回。</p>
     <div class="tablewrap">
       <table>
@@ -489,6 +489,11 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
           <tr><td><strong>边密度</strong></td><td>edges / nodes（同时给有效边占比 = weight&gt;0 的边 / 全部边）</td></tr>
           <tr><td><strong>涌现候选转化率</strong></td><td>accepted 候选 / (accepted + dismissed 候选)</td></tr>
           <tr><td><strong>任务成功率</strong></td><td><code>jobs/runs.jsonl</code> 里 status=ok 的 run 数 / 全部 run 数（0 个 run → None）</td></tr>
+          <tr><td><strong>证伪条件覆盖率</strong></td><td>active/settled judgment 中 falsified_by 与 as_of 都非空的数量 / active/settled judgment 数</td></tr>
+          <tr><td><strong>按期复核率</strong></td><td>status∈{true,false} 且 due 非空的断言中，judged_at 日期不晚于原始 asserts.due 的比例；void 不计</td></tr>
+          <tr><td><strong>未收口影响数</strong></td><td><code>impacts.status='open'</code> 的行数（整数，越低越好）</td></tr>
+          <tr><td><strong>待复核队列数</strong></td><td><code>review_queue(today).total</code>（open impacts + 到期断言 + stale + 孤儿断言）</td></tr>
+          <tr><td><strong>置信度 Brier</strong></td><td>supported/falsified 节点最近一条带 confidence_after 的复核：<code>mean((confidence_after - outcome)^2)</code>；无样本→None</td></tr>
         </tbody>
       </table>
     </div>
@@ -564,7 +569,8 @@ qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
         <div class="sh"><b>STEP 03</b><span>检索 · 采用 · 看星图</span></div>
 <pre class="code">qmemory search "估值位置怎么看"         <span class="c"># 只记 shown</span>
 qmemory use inv.pb --outcome accepted  <span class="c"># 采用 → hits+1</span>
-qmemory stat                            <span class="c"># 6 指标 + 健康度</span>
+qmemory review-queue                    <span class="c"># 到期 / stale / open impacts</span>
+qmemory stat                            <span class="c"># 12 指标 + 健康度</span>
 qmemory export --dir memory             <span class="c"># 可观察的导出视图</span>
 qmemory serve --scopes all               <span class="c"># 本地管理台（星图可拖动）</span>
 qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图</span></pre>
@@ -593,10 +599,18 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory revise &lt;key&gt; --new-claim "…"</code></td><td>出新版本（旧版 superseded，亮度 ×0.3）</td></tr>
           <tr><td><code>qmemory assert add "…" --due YYYY-MM-DD [--key K]</code></td><td>挂一条到期断言</td></tr>
           <tr><td><code>qmemory verify [--ttl-days 90]</code></td><td>看到期断言 / 过期未复员</td></tr>
+          <tr><td><code>qmemory review &lt;key&gt; --decision supported|falsified|inconclusive|void|deferred|reopen [--evidence "…"] [--assert ID] [--due-after …]</code></td><td>复核判断（verdict 唯一入口；排期不改原始 due）</td></tr>
+          <tr><td><code>qmemory review-queue [--today …] [--json]</code></td><td>统一复核队列</td></tr>
+          <tr><td><code>qmemory impact list [--open|--all] [--json]</code> · <code>resolve &lt;id&gt; --status reviewed|ignored</code></td><td>查看 / 人工收口影响</td></tr>
+          <tr><td><code>qmemory report [--key K] [--scope S] [--since …] [--until …] [--as-of …] [--format md|json] [--redact]</code></td><td>判断台账审计报告</td></tr>
+          <tr><td><code>qmemory calibration [--json]</code> · <code>archive/restore/delete &lt;key&gt;</code></td><td>Brier/ECE 校准、归档与软删除</td></tr>
+          <tr><td><code>qmemory ledger -o ledger/index.html</code></td><td>完整判断台账离线页（管理台 <code>/ledger</code> 实时）</td></tr>
+          <tr><td><code>qmemory mcp [--allow-write]</code> · <code>bundle export/import</code> · <code>sync serve/push/pull/status</code></td><td>MCP stdio（默认只读）、SHA-256 便携备份、最小在线同步</td></tr>
+          <tr><td><code>/qmemory queue | report [--key K] | ledger</code></td><td>DSH 会话命令：复核队列 / 审计报告 / 生成完整台账页</td></tr>
           <tr><td><code>qmemory refresh</code></td><td>重算亮度 / 边权 / 星等</td></tr>
           <tr><td><code>qmemory emerge [scan]</code> · <code>accept &lt;id&gt;</code> · <code>dismiss &lt;id&gt;</code></td><td>涌现候选：扫描 / 接受 / 丢弃</td></tr>
           <tr><td><code>qmemory stat [--json]</code></td><td>量化总览（每指标带口径）</td></tr>
-          <tr><td><code>qmemory audit [run|list|waive &lt;fid&gt;]</code></td><td>审计台（12 条规则，含 <code>scope-mismatch</code> / <code>job-orphan</code>）</td></tr>
+          <tr><td><code>qmemory audit [run|list|waive &lt;fid&gt;]</code></td><td>审计台（13 条规则，含 <code>legacy-edge-direction</code> / <code>job-orphan</code>）</td></tr>
           <tr><td><code>qmemory export --dir memory</code> · <code>import --dir memory</code></td><td>导出 / 回灌可观察视图（文件名带 key 短 hash）</td></tr>
           <tr><td><code>qmemory ui -o ui/index.html</code></td><td>单文件静态星图</td></tr>
           <tr><td><code>qmemory bench</code></td><td>复跑 benchmark</td></tr>
@@ -637,11 +651,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.5.1</strong>：0.3 多域（project/harness/shared/profile）+ 按项目路由，0.4 harness / jobs / fanout，0.5 <code>qmemory serve</code> 本地管理台 + <code>qmemory last</code> + <code>audit.log</code> sha 链。0.5.1 聚焦 DSH 插件打磨：Config schema、展示元数据/图标/详情页、项目级日志与 brief 状态、Client 半壳隐藏正常注入气泡（模型仍可见），以及 <code>source.kind=qmemory</code> 不进待处理 steering。0.6 计划：星等/衰减的时间轴回放、<code>qmemory diff</code> 快照对比、embedding provider 插件接口、PyPI / <code>qmemory mcp</code>。</p>
+        <p>当前 <strong>v0.9.5</strong>：DSH 原生 <code>/qmemory</code> 会话命令（queue/report/ledger）；以及 0.9.4 同步冲突控制、0.9.3 上下文 View/token 预算、0.9.2 TLS/trail verify、0.9.1 embedding provider、0.9 最小同步、0.8 MCP/bundle、0.7 schema v4/校准/台账页/CI。此前：0.6 判断台账。1.0 计划：星等/衰减时间轴回放、<code>qmemory diff</code> 快照、CRDT/冲突合并、完整页面。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（151 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 unittest + bench。</p>
+        <p><code>python -m pytest -q</code>（225 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
       </details>
     </div>
   </section>

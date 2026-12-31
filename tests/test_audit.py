@@ -25,8 +25,8 @@ class TestAudit(StoreCase):
     def _raw_orphan_edge(self):
         """模拟脏库：绕过 store 校验直接写一条端点不存在的边（QM-13 后库层会拦，只能 raw SQL）。"""
         self.store.conn.execute(
-            "INSERT INTO edges(a,b,rel,kind4,strength,weight,cross_validate,evidence,created_at,updated_at)"
-            " VALUES ('a','ghost','supports','semantic',3.0,0.6,1,'','x','x')")
+            "INSERT INTO edges(a,b,rel,kind4,direction,strength,weight,cross_validate,evidence,created_at,updated_at)"
+            " VALUES ('a','ghost','supports','semantic','forward',3.0,0.6,1,'','x','x')")
         self.store.conn.commit()
 
     def test_orphan_edge(self):
@@ -89,7 +89,7 @@ class TestAudit(StoreCase):
         names = {r for r, _lvl, _d in audit.RULES}
         self.assertIn("strength-flat", names)
         self.assertIn("missing-formula", names)
-        self.assertEqual(len(audit.RULES), 12)      # 文档写的 12 条（QM-62）
+        self.assertEqual(len(audit.RULES), 13)      # 0.6 加 legacy-edge-direction
 
 
 if __name__ == "__main__":

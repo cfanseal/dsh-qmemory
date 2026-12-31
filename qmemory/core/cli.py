@@ -23,9 +23,10 @@ import os
 import sys
 from pathlib import Path
 
-from . import (__version__, audit, bench, config, emerge, export, feedback, gate,
-               graph, jobs, recall, revise, score, scopes, trail, ui, verify)
-from .store import Store
+from . import (__version__, archive, audit, bench, bundle, calibration, config, emerge,
+               embeddings, export, feedback, gate, graph, impact, jobs, ledger_ui, recall,
+               report, review, revise, score, scopes, trail, ui, verify, mcp, sync)
+from .store import SchemaUpgradeRequired, Store
 from .util import now_iso, pct
 
 ROOT = Path(__file__).resolve().parent.parent.parent   # qmemory/core/cli.py → 项目根
@@ -134,36 +135,65 @@ def cmd_add(args) -> int:
         st, args.claim, key=args.key, kind=args.kind, title=args.title, body=args.body,
         trigger=args.trigger, tags=args.tags, entities=args.entities, as_of=args.as_of,
         falsified_by=args.falsified_by, scope=scope_val, allow_missing=args.no_falsified,
+        confidence=args.confidence,
     )
     n = res["node"]
-    print("✅ 写入 %s（kind=%s · stage=%s · scope=%s · escape=%d）" % (
-        n["key"], n["kind"], n["stage"], scope_val, n.get("escape_flag") or 0))
-    print("   库：%s" % st.path)
-    print("   claim: %s" % n["claim"])
-    if res["escape"]:
-        print("   ⚠ 逃生阀：缺 as_of / falsified_by（已记 escape=1 留痕）")
-    for c in res["conflicts"]:
-        print("   ⚠ 相似节点 %s（%.2f）%s —— 若冲突请 qmemory revise" % (
-            c["key"], c["similarity"], c["claim"]))
+    if not getattr(args, "json", False):
+        print("✅ 写入 %s（kind=%s · stage=%s · scope=%s · escape=%d）" % (
+            n["key"], n["kind"], n["stage"], scope_val, n.get("escape_flag") or 0))
+        print("   库：%s" % st.path)
+        print("   claim: %s" % n["claim"])
+        if res["escape"]:
+            print("   ⚠ 逃生阀：缺 as_of / falsified_by（已记 escape=1 留痕）")
+        for c in res["conflicts"]:
+            print("   ⚠ 相似节点 %s（%.2f）%s —— 若冲突请 qmemory revise" % (
+                c["key"], c["similarity"], c["claim"]))
     graph.refresh(st)
     trail.append(st.path, "add", key=n["key"], scope=scope_val)
     st.close()
+    if getattr(args, "json", False):
+        _jout({"ok": True, "data": res, "error": None})
     return 0
 
 
 def cmd_get(args) -> int:
     st = _open(args)
     n = st.node_get(args.key)
+    full = bool(getattr(args, "full", False))
+    payload = None
+    if n is not None and full:
+        imps = {}
+        for x in (impact.list_impacts(st, open_only=False, source=args.key)
+                  + impact.list_impacts(st, open_only=False, target=args.key)):
+            imps[x["id"]] = x
+        payload = {
+            "node": n,
+            "edges": st.edge_list(key=args.key),
+            "asserts": st.assert_list(key=args.key),
+            "reviews": review.review_list(st, key=args.key),
+            "impacts": sorted(imps.values(), key=lambda x: x["id"], reverse=True),
+        }
     st.close()
     if n is None:
         print("❌ 没有这个 key：%s" % args.key)
         return 1
+    if full:
+        assert payload is not None
+        if args.json:
+            _jout(payload)
+        else:
+            print("节点：%s ｜ verdict=%s ｜ confidence=%s" % (
+                n["key"], n.get("verdict"), n.get("confidence")))
+            print("边 %d ｜ 断言 %d ｜ 复核 %d ｜ 影响 %d" % (
+                len(payload["edges"]), len(payload["asserts"]),
+                len(payload["reviews"]), len(payload["impacts"])))
+        return 0
     if args.json:
         _jout(n)
     else:
         for k in ("key", "kind", "stage", "verdict", "as_of", "falsified_by",
                   "hits", "shown", "rejected", "revise_count", "brightness", "stars",
-                  "supersedes", "superseded_by"):
+                  "supersedes", "superseded_by", "confidence"):
             print("%-14s %s" % (k, n.get(k)))
         print("%-14s %s" % ("title", n.get("title")))
         print("%-14s %s" % ("claim", n.get("claim")))
@@ -174,6 +204,7 @@ def cmd_get(args) -> int:
 
 def cmd_search(args) -> int:
     scs = getattr(args, "scopes", None)
+    emb = embeddings.get_embedder()
     if scs:
         resolved = scopes.resolve(os.getcwd(), scopes=scs)
         parts = scopes.open_scopes(resolved)
@@ -182,7 +213,7 @@ def cmd_search(args) -> int:
             for kind, st in parts:
                 rr = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
                                    record_shown=not args.no_shown,
-                                   scope=scopes.allowed_scope(kind))
+                                   scope=scopes.allowed_scope(kind), embedder=emb)
                 per_rows.append((kind, rr))
         finally:
             scopes.close_scopes(parts)
@@ -196,7 +227,7 @@ def cmd_search(args) -> int:
     else:
         st = _open(args)
         rows = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
-                             record_shown=not args.no_shown)
+                             record_shown=not args.no_shown, embedder=emb)
         st.close()
     if args.json:
         _jout(rows)
@@ -217,11 +248,14 @@ def cmd_use(args) -> int:
     right = None if args.right is None else (args.right == "true")
     r = feedback.use(st, args.key, args.outcome, right=right, purpose=args.purpose)
     n = st.node_get(args.key) or {}
-    print("✅ use #%s：%s %s（hits=%s rejected=%s）" % (
-        r["id"], args.key, args.outcome, n.get("hits"), n.get("rejected")))
+    if not getattr(args, "json", False):
+        print("✅ use #%s：%s %s（hits=%s rejected=%s）" % (
+            r["id"], args.key, args.outcome, n.get("hits"), n.get("rejected")))
     graph.refresh(st)
     trail.append(st.path, "use", key=args.key, outcome=args.outcome)
     st.close()
+    if getattr(args, "json", False):
+        _json_ok(r)
     return 0
 
 
@@ -242,11 +276,22 @@ def cmd_link(args) -> int:
         if st.node_get(k) is None:
             raise KeyError("节点不存在：%s" % k)
     e = st.edge_add(args.a, args.b, args.rel, kind4=args.kind4, strength=args.strength,
-                    evidence=args.evidence, cross_validate=args.cross_validate)
+                    evidence=args.evidence, cross_validate=args.cross_validate,
+                    direction="forward")
     print("✅ 边 #%s：%s -[%s/%s]-> %s（strength %s · weight %.4f）" % (
         e["id"], e["a"], e["rel"], e["kind4"], e["b"], e["strength"], e["weight"]))
     graph.refresh(st)
     st.close()
+    if args.rel == "supports":
+        print("   确认方向：%s 支持 %s → %s 依赖 %s 的支持" % (args.a, args.b, args.b, args.a))
+    elif args.rel == "applies":
+        print("   确认方向：%s 适用于 %s → %s 依赖 %s 的适用性" % (args.a, args.b, args.b, args.a))
+    elif args.rel == "migrates":
+        print("   确认方向：%s 迁移到 %s → %s 依赖 %s 的迁移" % (args.a, args.b, args.b, args.a))
+    elif args.rel == "contradicts":
+        print("   确认方向：%s 与 %s 矛盾（影响只传 1 跳）" % (args.a, args.b))
+    else:
+        print("   确认方向：%s -[%s]-> %s（非影响传播关系）" % (args.a, args.rel, args.b))
     return 0
 
 
@@ -261,8 +306,8 @@ def cmd_edges(args) -> int:
         print("（没有边）")
         return 0
     for e in rows:
-        print("#%s %s -[%s/%s]-> %s  strength=%s weight=%.4f  %s" % (
-            e["id"], e["a"], e["rel"], e["kind4"], e["b"], e["strength"], e["weight"],
+        print("#%s %s -[%s/%s, %s]-> %s  strength=%s weight=%.4f  %s" % (
+            e["id"], e["a"], e["rel"], e["kind4"], e.get("direction"), e["b"], e["strength"], e["weight"],
             e.get("evidence") or ""))
     return 0
 
@@ -270,14 +315,20 @@ def cmd_edges(args) -> int:
 def cmd_revise(args) -> int:
     st = _open(args)
     r = revise.revise(st, args.key, note=args.note, new_claim=args.new_claim,
-                      new_key=args.new_key)
+                      new_key=args.new_key, new_proposition=args.new_proposition,
+                      confidence=args.confidence, as_of=getattr(args, "as_of", None),
+                      falsified_by=getattr(args, "falsified_by", None))
     graph.refresh(st)
     trail.append(st.path, "revise", key=args.key, new_key=r.get("new_key"))
     st.close()
-    if r["new_key"]:
-        print("✅ 修订：%s → 新版本 %s（旧版 stage=superseded）" % (r["key"], r["new_key"]))
-    else:
-        print("✅ 已追加修订注记：%s（revise_count=%s）" % (r["key"], r["node"]["revise_count"]))
+    if not args.json:
+        if r["new_key"]:
+            print("✅ 修订：%s → 新版本 %s（旧版 stage=superseded；pending asserts 迁移 %d / 作废 %d）" % (
+                r["key"], r["new_key"], r.get("asserts_migrated", 0), r.get("asserts_voided", 0)))
+        else:
+            print("✅ 已追加修订注记：%s（revise_count=%s）" % (r["key"], r["node"]["revise_count"]))
+    if args.json:
+        _jout({"ok": True, "data": r, "error": None})
     return 0
 
 
@@ -383,8 +434,15 @@ def cmd_stat(args) -> int:
     print("")
     print("%-16s %-10s %s" % ("指标", "值", "口径"))
     for name, m in rep["metrics"].items():
-        print("%-16s %-10s %s" % (m["label"], pct(m["value"]) if name != "edge_density" else (
-            "—" if m["value"] is None else "%.2f" % m["value"]), m["formula"]))
+        if score.METRICS.get(name, {}).get("kind") == "count":
+            shown = "—" if m["value"] is None else "%d" % int(m["value"])
+        elif score.METRICS.get(name, {}).get("kind") == "score":
+            shown = "—" if m["value"] is None else "%.3f" % float(m["value"])
+        elif name == "edge_density":
+            shown = "—" if m["value"] is None else "%.2f" % m["value"]
+        else:
+            shown = pct(m["value"])
+        print("%-16s %-10s %s" % (m["label"], shown, m["formula"]))
     for name, m in rep["extras"].items():
         print("%-16s %-10s %s" % (m["label"], pct(m["value"]), m["formula"]))
     return 0
@@ -419,6 +477,7 @@ def cmd_audit(args) -> int:
                     except Exception:  # noqa: BLE001
                         pass
         r = audit.run(st, today=args.today, ttl_days=args.ttl_days, extra_stores=extra)
+        r["open_impacts"] = impact.open_count(st)
         for _k, s2 in (extra or []):
             try:
                 s2.close()
@@ -525,7 +584,9 @@ def cmd_gate(args) -> int:
             return 0
         parts = scopes.open_scopes(resolved)
         try:
-            txt = gate.turn_scoped(parts, args.query, k=getattr(args, "k", None))
+            txt, meta = gate.turn_scoped_meta(
+                parts, args.query, k=getattr(args, "k", None),
+                max_tokens=getattr(args, "max_tokens", None))
             # QM-55：gate_last 永远写项目域（resolved 顺序里 harness 在 project 前面，别写错）
             proj = next((r for r in resolved if r["kind"] == "project"), None)
             if proj is not None:
@@ -533,12 +594,20 @@ def cmd_gate(args) -> int:
                                  [r["kind"] for r in resolved])
         finally:
             scopes.close_scopes(parts)
-        print(txt)
+        if getattr(args, "json", False):
+            _json_ok({"text": txt, "metadata": meta})
+        else:
+            print(txt)
         return 0
     st = _open(args)
-    txt = gate.turn(st, args.query, k=args.k)
+    txt, meta = gate.turn_scoped_meta(
+        [("project", st)], args.query, k=args.k,
+        max_tokens=getattr(args, "max_tokens", None))
     _write_gate_last(st.path, args.query, txt, ["project"])
-    print(txt)
+    if getattr(args, "json", False):
+        _json_ok({"text": txt, "metadata": meta})
+    else:
+        print(txt)
     st.close()
     return 0
 
@@ -701,9 +770,297 @@ def cmd_migrate_scope(args) -> int:
 
 
 def cmd_brief(args) -> int:
+    # QM-63：brief 是读侧入口，项目还没有 .qmemory 项目域时不要为了它建空库。
+    # 显式 --db 仍允许创建；插件只传 cwd，不传 --db。
+    if not getattr(args, "db", None) and config.find_project_root(os.getcwd()) is None:
+        return 0
     st = _open(args)
-    print(gate.brief(st))
+    txt, meta = gate.brief_meta(st)
+    if getattr(args, "json", False):
+        _json_ok({"text": txt, "metadata": meta})
+    else:
+        print(txt)
     st.close()
+    return 0
+
+
+def _json_ok(data) -> None:
+    _jout({"ok": True, "data": data, "error": None})
+
+
+def cmd_review(args) -> int:
+    st = _open(args)
+    try:
+        res = review.apply_review(
+            st, args.key, args.decision, evidence=args.evidence,
+            assert_id=args.assert_id, due_after=args.due_after, note=args.note,
+            actor=args.actor, requested_by=args.requested_by,
+            request_id=args.request_id, confidence_after=args.confidence_after,
+            today=args.today, max_impact_depth=args.impact_depth)
+        trail.append(st.path, "review", key=args.key, decision=args.decision,
+                     review_id=(res.get("review") or {}).get("id"),
+                     actor=args.actor, requested_by=args.requested_by,
+                     request_id=args.request_id)
+    finally:
+        st.close()
+    if args.json:
+        _json_ok(res)
+    else:
+        r = res["review"] or {}
+        print("✅ 复核 #%s：%s %s（%s → %s）" % (
+            r.get("id"), args.key, args.decision, r.get("previous_verdict"),
+            r.get("next_verdict")))
+        if res.get("impacts"):
+            print("   新影响：%d 条（下游：%s）" % (
+                len(res["impacts"]),
+                ", ".join(sorted({x.get("target_key") or "" for x in res["impacts"]}))))
+        if res.get("impacts_closed"):
+            print("   自动收口 impacts：%d 条" % res["impacts_closed"])
+        if res.get("duplicate"):
+            print("   （request_id 幂等：返回已有复核）")
+    return 0
+
+
+def cmd_review_queue(args) -> int:
+    st = _open(args)
+    rep = review.review_queue(st, today=args.today, ttl_days=args.ttl_days)
+    st.close()
+    if args.json:
+        _json_ok(rep)
+        return 0
+    c = rep["counts"]
+    print("复核队列（%s）共 %d：open impacts %d ｜ 到期断言 %d ｜ stale 节点 %d ｜ 孤儿断言 %d" % (
+        rep["today"], c["total"], c["open_impacts"], c["due_asserts"],
+        c["stale_nodes"], c["orphaned_asserts"]))
+    for group, label in (("open_impacts", "open impacts"), ("due_asserts", "到期断言"),
+                         ("stale_nodes", "stale 节点"), ("orphaned_asserts", "孤儿断言")):
+        if rep[group]:
+            print("\n%s（%d）：" % (label, len(rep[group])))
+            for x in rep[group]:
+                if group == "open_impacts":
+                    print("  #%s %s → %s  %s depth=%s" % (
+                        x.get("id"), x.get("source_key"), x.get("target_key"),
+                        x.get("reason"), x.get("depth")))
+                elif group == "due_asserts":
+                    print("  #%s due %s  %s%s" % (
+                        x.get("id"), x.get("due"), x.get("text"),
+                        (" ↔ %s" % x.get("key")) if x.get("key") else ""))
+                elif group == "stale_nodes":
+                    print("  %s  as_of %s  %s" % (
+                        x.get("key"), x.get("as_of"), x.get("title") or ""))
+                else:
+                    print("  #%s key %s due %s  %s" % (
+                        x.get("id"), x.get("key"), x.get("due"), x.get("text")))
+    return 0
+
+
+def cmd_impact(args) -> int:
+    st = _open(args)
+    try:
+        if args.impact_cmd == "resolve":
+            if args.id is None:
+                raise ValueError("impact resolve 需要 id")
+            r = impact.resolve(st, args.id, args.status, note=args.note, by=args.by)
+            trail.append(st.path, "impact.resolve", id=args.id, status=args.status)
+            if args.json:
+                _json_ok(r)
+            else:
+                print("✅ impact #%s → %s（%s）" % (r["id"], r["status"], r.get("resolved_by")))
+            return 0
+        open_only = not args.all
+        rows = impact.list_impacts(
+            st, open_only=open_only, target=args.target, source=args.source,
+            limit=args.limit)
+    finally:
+        st.close()
+    if args.json:
+        _json_ok(rows)
+        return 0
+    if not rows:
+        print("（没有 impacts）")
+        return 0
+    for x in rows:
+        print("#%s %s → %s  reason=%s status=%s depth=%s source_ref=%s" % (
+            x.get("id"), x.get("source_key"), x.get("target_key"), x.get("reason"),
+            x.get("status"), x.get("depth"), x.get("source_ref")))
+    return 0
+
+
+def cmd_report(args) -> int:
+    st = _open(args)
+    try:
+        rep = report.build_report(
+            st, key=args.key, scope=args.scope, since=args.since,
+            until=args.until, as_of=args.as_of, redact=args.redact)
+        trail.append(st.path, "report", key=args.key or "",
+                     since=args.since or "", format=args.format or "md")
+    finally:
+        st.close()
+    fmt = (args.format or ("json" if args.json else "md")).lower()
+    if fmt == "json":
+        _jout(rep)
+    else:
+        print(report.render_markdown(rep))
+    return 0
+
+
+def cmd_calibration(args) -> int:
+    st = _open(args)
+    rep = calibration.report(st)
+    st.close()
+    if args.json:
+        _json_ok(rep)
+        return 0
+    print("置信度校准：n=%s ｜ Brier=%s ｜ ECE=%s ｜ 平均置信度=%s ｜ 实际支持率=%s" % (
+        rep["n"],
+        "—" if rep["brier"] is None else "%.3f" % rep["brier"],
+        "—" if rep["ece"] is None else "%.3f" % rep["ece"],
+        "—" if rep["avg_confidence"] is None else "%.2f" % rep["avg_confidence"],
+        "—" if rep["outcome_rate"] is None else "%.2f" % rep["outcome_rate"]))
+    print("口径：%s" % rep["formula"])
+    for b in rep["bins"]:
+        if not b["n"]:
+            continue
+        print("  [%.1f, %.1f] n=%d  置信度均值=%.2f  支持率=%.2f  gap=%.2f" % (
+            b["lo"], b["hi"], b["n"], b["avg_confidence"], b["outcome_rate"], b["gap"]))
+    if not rep["n"]:
+        print("  （还没有可校准样本：先 review supported/falsified 并写 --confidence-after）")
+    return 0
+
+
+def cmd_archive(args) -> int:
+    st = _open(args)
+    n = archive.archive(st, args.key, reason=getattr(args, "reason", "") or "")
+    trail.append(st.path, "archive", key=args.key, reason=n.get("archive_reason"))
+    st.close()
+    if args.json:
+        _json_ok(n)
+    else:
+        print("✅ 已归档 %s（stage=retired；archive_reason=%s）" % (
+            n["key"], n.get("archive_reason")))
+    return 0
+
+
+def cmd_delete(args) -> int:
+    st = _open(args)
+    n = archive.soft_delete(st, args.key, reason=getattr(args, "reason", "") or "")
+    trail.append(st.path, "delete", key=args.key, reason=n.get("archive_reason"))
+    st.close()
+    if args.json:
+        _json_ok(n)
+    else:
+        print("✅ 已软删除 %s（留痕；reviews/impacts/asserts 保留；可 restore）" % n["key"])
+    return 0
+
+
+def cmd_restore(args) -> int:
+    st = _open(args)
+    n = archive.restore(st, args.key)
+    trail.append(st.path, "restore", key=args.key)
+    st.close()
+    if args.json:
+        _json_ok(n)
+    else:
+        print("✅ 已恢复 %s（stage=active）" % n["key"])
+    return 0
+
+
+def cmd_ledger(args) -> int:
+    st = _open(args)
+    p = ledger_ui.write(st, args.out)
+    st.close()
+    print("✅ 判断台账页已生成：%s（离线单文件）" % p)
+    return 0
+
+
+def cmd_mcp(args) -> int:
+    st = _open(args)
+    try:
+        return mcp.serve(st, allow_write=bool(getattr(args, "allow_write", False)))
+    finally:
+        st.close()
+
+
+def cmd_bundle(args) -> int:
+    st = _open(args)
+    try:
+        if args.bundle_cmd == "export":
+            r = bundle.export_bundle(st, args.out)
+            trail.append(st.path, "bundle.export", path=r["path"], sha256=r["sha256"])
+            print("✅ bundle 已导出：%s（sha256=%s…）" % (r["path"], r["sha256"][:12]))
+        else:
+            r = bundle.import_bundle(st, args.in_path, merge=bool(args.merge))
+            trail.append(st.path, "bundle.import", path=r["path"], sha256=r["sha256"])
+            print("✅ bundle 已导入：%s（merge=%s）" % (r["path"], bool(args.merge)))
+    finally:
+        st.close()
+    return 0
+
+
+def _sync_token(args) -> str:
+    tok = (getattr(args, "token", None) or os.environ.get("QMEMORY_SYNC_TOKEN") or "").strip()
+    if not tok:
+        raise ValueError("同步需要 token（--token 或 QMEMORY_SYNC_TOKEN）")
+    return tok
+
+
+def cmd_sync(args) -> int:
+    tok = _sync_token(args)
+    if args.sync_cmd == "serve":
+        data_dir = args.data_dir or str(config.home_dir() / "sync")
+        return sync.serve(data_dir, host=args.host, port=args.port, token=tok,
+                          tls_cert=args.tls_cert, tls_key=args.tls_key)
+    st = _open(args)
+    try:
+        if args.sync_cmd == "push":
+            r = sync.push(st, args.url, tok, args.name,
+                          cafile=args.cafile, insecure=args.insecure,
+                          force=bool(args.force))
+            trail.append(st.path, "sync.push", url=args.url, name=args.name,
+                         sha256=r.get("sha256"))
+        elif args.sync_cmd == "pull":
+            r = sync.pull(st, args.url, tok, args.name, merge=bool(args.merge),
+                          cafile=args.cafile, insecure=args.insecure)
+            trail.append(st.path, "sync.pull", url=args.url, name=args.name,
+                         sha256=r.get("sha256"), merge=bool(args.merge))
+        else:
+            r = sync.status(st, args.url, tok, args.name,
+                            cafile=args.cafile, insecure=args.insecure)
+    finally:
+        st.close()
+    if getattr(args, "json", False):
+        _json_ok(r)
+    elif args.sync_cmd == "status":
+        print("sync %s：%s（local=%s remote=%s）" % (
+            args.name, "一致" if r.get("in_sync") else "不一致",
+            (r.get("local_sha256") or "—")[:12], (r.get("remote_sha256") or "—")[:12]))
+    else:
+        print("✅ sync %s：%s（sha256=%s…）" % (
+            args.sync_cmd, args.name, (r.get("sha256") or "—")[:12]))
+    return 0
+
+
+def cmd_trail(args) -> int:
+    dbp = config.resolve_db(getattr(args, "db", None))
+    if args.trail_cmd == "verify":
+        r = trail.verify_chain(str(dbp))
+        if args.json:
+            _json_ok(r)
+        else:
+            print("审计链：%s（%d 条%s）" % (
+                "完整" if r["ok"] else "损坏", r["n"],
+                "" if r["ok"] else "，断点在第 %s 行" % r["broken_at"]))
+        return 0 if r["ok"] else 1
+    rows = trail.tail(str(dbp), n=int(args.n))
+    if args.json:
+        _json_ok(rows)
+    else:
+        if not rows:
+            print("（还没有审计台账）")
+        for x in rows:
+            print("%s %s %s" % (x.get("ts"), x.get("action"),
+                                " ".join("%s=%s" % (k, v) for k, v in x.items()
+                                         if k not in ("ts", "action", "prev", "sha"))))
     return 0
 
 
@@ -737,12 +1094,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--as-of")
     sp.add_argument("--falsified-by")
     sp.add_argument("--scope", default="default")
+    sp.add_argument("--confidence", type=float, default=None, help="主观置信度 0..1（不参与亮度/检索）")
     sp.add_argument("--no-falsified", action="store_true", help="逃生阀：允许缺 as_of/falsified_by（留痕）")
+    sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_add)
 
     sp = sub.add_parser("get", parents=[common], help="看一条知识")
     sp.add_argument("key")
     sp.add_argument("--json", action="store_true")
+    sp.add_argument("--full", action="store_true", help="含 edges/asserts/reviews/impacts（0.6 工具用）")
     sp.set_defaults(func=cmd_get)
 
     sp = sub.add_parser("search", parents=[common], help="多信号检索（只记 shown，不涨 hits）")
@@ -759,6 +1119,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--outcome", choices=["accepted", "rejected"], default="accepted")
     sp.add_argument("--right", choices=["true", "false"], default=None)
     sp.add_argument("--purpose", default="")
+    sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_use)
 
     sp = sub.add_parser("judge", parents=[common], help="给某次采用判对错")
@@ -786,6 +1147,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--note", default="")
     sp.add_argument("--new-claim", default=None)
     sp.add_argument("--new-key", default=None)
+    sp.add_argument("--new-proposition", action="store_true",
+                    help="换命题：旧版本 pending asserts 置 void（默认是迁移到新版本）")
+    sp.add_argument("--confidence", type=float, default=None)
+    sp.add_argument("--as-of", default=None)
+    sp.add_argument("--falsified-by", default=None)
+    sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_revise)
 
     sp = sub.add_parser("assert", parents=[common], help="断言：add / list / judge")
@@ -862,9 +1229,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--cwd", help="会话 cwd（按项目路由；不给则用当前目录）")
     sp.add_argument("--harness", help="harness id（dsh/claude-code/…）")
     sp.add_argument("--scopes", help="显式指定读哪些域（project,shared,profile,harness,all）")
+    sp.add_argument("--max-tokens", type=int, default=None, help="可选 token 预算（轻量估算）")
+    sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_gate)
 
     sp = sub.add_parser("brief", parents=[common], help="（插件用）会话首轮简报")
+    sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_brief)
 
     sp = sub.add_parser("domains", parents=[common], help="列出四层域：project / shared / profile / harness")
@@ -882,6 +1252,137 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("last", parents=[common], help="回合记忆栏：上一轮 gate 注入了什么")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_last)
+
+    sp = sub.add_parser("review", parents=[common], help="复核判断（verdict 唯一入口）")
+    sp.add_argument("key")
+    sp.add_argument("--decision", required=True, choices=list(review.DECISIONS))
+    sp.add_argument("--evidence", default="")
+    sp.add_argument("--assert", dest="assert_id", type=int, default=None)
+    sp.add_argument("--due-after", default=None, help="排期日期 YYYY-MM-DD（不改 asserts.due）")
+    sp.add_argument("--note", default="")
+    sp.add_argument("--actor", default="user")
+    sp.add_argument("--requested-by", default="user")
+    sp.add_argument("--request-id", default=None)
+    sp.add_argument("--confidence-after", type=float, default=None)
+    sp.add_argument("--impact-depth", type=int, default=None)
+    sp.add_argument("--today", default=None)
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_review)
+
+    sp = sub.add_parser("review-queue", parents=[common], help="统一复核队列")
+    sp.add_argument("--today")
+    sp.add_argument("--ttl-days", type=int, default=score.DEFAULT_TTL_DAYS)
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_review_queue)
+
+    sp = sub.add_parser("impact", parents=[common], help="影响列表 / 人工收口")
+    isub = sp.add_subparsers(dest="impact_cmd", required=True)
+    i1 = isub.add_parser("list", parents=[common])
+    i1.add_argument("--open", action="store_true", help="只看 open（默认）")
+    i1.add_argument("--all", action="store_true", help="含已关闭历史")
+    i1.add_argument("--target")
+    i1.add_argument("--source")
+    i1.add_argument("--limit", type=int, default=500)
+    i1.add_argument("--json", action="store_true")
+    i2 = isub.add_parser("resolve", parents=[common])
+    i2.add_argument("id", type=int)
+    i2.add_argument("--status", choices=["reviewed", "ignored"], required=True)
+    i2.add_argument("--note", default="")
+    i2.add_argument("--by", default="user")
+    i2.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_impact)
+
+    sp = sub.add_parser("report", parents=[common], help="判断台账审计报告（md/json）")
+    sp.add_argument("--key")
+    sp.add_argument("--scope")
+    sp.add_argument("--since")
+    sp.add_argument("--until")
+    sp.add_argument("--as-of")
+    sp.add_argument("--format", choices=["md", "json"], default=None)
+    sp.add_argument("--redact", action="store_true")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_report)
+
+    sp = sub.add_parser("calibration", parents=[common], help="置信度校准（Brier/ECE）")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_calibration)
+
+    sp = sub.add_parser("archive", parents=[common], help="归档节点（stage=retired；不再默认检索）")
+    sp.add_argument("key")
+    sp.add_argument("--reason", default="")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_archive)
+
+    sp = sub.add_parser("restore", parents=[common], help="恢复归档节点到 active")
+    sp.add_argument("key")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_restore)
+
+    sp = sub.add_parser("delete", parents=[common], help="软删除节点（留痕，可 restore）")
+    sp.add_argument("key")
+    sp.add_argument("--reason", default="")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_delete)
+
+    sp = sub.add_parser("ledger", parents=[common], help="生成离线判断台账页（HTML）")
+    sp.add_argument("-o", "--out", default="ledger/index.html")
+    sp.set_defaults(func=cmd_ledger)
+
+    sp = sub.add_parser("mcp", parents=[common], help="MCP stdio 服务（默认只读；--allow-write 开放写工具）")
+    sp.add_argument("--allow-write", action="store_true")
+    sp.set_defaults(func=cmd_mcp)
+
+    sp = sub.add_parser("bundle", parents=[common], help="可移植备份 bundle（JSON + SHA-256）")
+    bsub = sp.add_subparsers(dest="bundle_cmd", required=True)
+    b1 = bsub.add_parser("export", parents=[common])
+    b1.add_argument("--out", default="qmemory-bundle.json")
+    b2 = bsub.add_parser("import", parents=[common])
+    b2.add_argument("--in", dest="in_path", required=True)
+    b2.add_argument("--merge", action="store_true")
+    sp.set_defaults(func=cmd_bundle)
+
+    sp = sub.add_parser("sync", parents=[common], help="最小在线同步（HTTP + token；默认只绑 127.0.0.1）")
+    ssub = sp.add_subparsers(dest="sync_cmd", required=True)
+    s1 = ssub.add_parser("serve", parents=[common])
+    s1.add_argument("--host", default="127.0.0.1")
+    s1.add_argument("--port", type=int, default=8790)
+    s1.add_argument("--data-dir", default=None)
+    s1.add_argument("--token", default=None)
+    s1.add_argument("--tls-cert", default=None)
+    s1.add_argument("--tls-key", default=None)
+    s2 = ssub.add_parser("push", parents=[common])
+    s2.add_argument("url")
+    s2.add_argument("--name", required=True)
+    s2.add_argument("--token", default=None)
+    s2.add_argument("--cafile", default=None)
+    s2.add_argument("--insecure", action="store_true")
+    s2.add_argument("--force", action="store_true", help="覆盖远端当前版本（跳过冲突检测）")
+    s2.add_argument("--json", action="store_true")
+    s3 = ssub.add_parser("pull", parents=[common])
+    s3.add_argument("url")
+    s3.add_argument("--name", required=True)
+    s3.add_argument("--token", default=None)
+    s3.add_argument("--cafile", default=None)
+    s3.add_argument("--insecure", action="store_true")
+    s3.add_argument("--merge", action="store_true")
+    s3.add_argument("--json", action="store_true")
+    s4 = ssub.add_parser("status", parents=[common])
+    s4.add_argument("url")
+    s4.add_argument("--name", required=True)
+    s4.add_argument("--token", default=None)
+    s4.add_argument("--cafile", default=None)
+    s4.add_argument("--insecure", action="store_true")
+    s4.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_sync)
+
+    sp = sub.add_parser("trail", parents=[common], help="审计台账 audit.log：verify / tail")
+    tsub = sp.add_subparsers(dest="trail_cmd", required=True)
+    t1 = tsub.add_parser("verify", parents=[common])
+    t1.add_argument("--json", action="store_true")
+    t2 = tsub.add_parser("tail", parents=[common])
+    t2.add_argument("-n", type=int, default=20)
+    t2.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_trail)
 
     sp = sub.add_parser("job", parents=[common], help="定时任务 / 派蜂（jobs 不进 nodes）")
     sp.add_argument("action", nargs="?", default="list",
@@ -920,9 +1421,34 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         return int(args.func(args) or 0)
+    except SchemaUpgradeRequired as e:
+        msg = str(e)
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "data": None,
+                              "error": {"code": "schema_upgrade_required", "message": msg}},
+                             ensure_ascii=False))
+        else:
+            print("❌ %s" % msg, file=sys.stderr)
+        return 2
     except (ValueError, KeyError, FileNotFoundError) as e:
         msg = e.args[0] if e.args else str(e)
-        print("❌ %s" % msg, file=sys.stderr)
+        code = getattr(e, "code", None) or (
+            "not_found" if isinstance(e, (KeyError, FileNotFoundError)) else "invalid_argument")
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "data": None,
+                              "error": {"code": code, "message": msg}},
+                             ensure_ascii=False))
+        else:
+            print("❌ %s" % msg, file=sys.stderr)
+        return 2
+    except RuntimeError as e:
+        msg = str(e)
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "data": None,
+                              "error": {"code": "runtime_error", "message": msg}},
+                             ensure_ascii=False))
+        else:
+            print("❌ %s" % msg, file=sys.stderr)
         return 2
     finally:
         _close_all()

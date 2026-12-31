@@ -1,6 +1,8 @@
 # dsh-plugin-qMemory（dsh-qMemory · DSH 宿主插件）
 #   · user/message → python -m qmemory gate "<本轮问题>" → 注入「回想 + 一条规则」（展示只记 shown，不涨 hits）
 #   · 会话首轮     → python -m qmemory brief（幂等，每会话每天一次）
+#   · 0.6          → 注册判断台账 tools（写工具默认 ask 审批）；注入 source 带 metadata，
+#                     Client 仅在 due/impacts 非空时显示紧凑记忆条
 #   · 会话开关     → 该会话 AGENTS.md 里带 `<!-- qMemory:on -->` 才启用（qMemory 独立开关标记）
 # 安装：DSH 插件页「Add plugin」选本目录，或 python qmemory/plugin/install.py --profile <profile>
 #   install.py 会把 root / python 改成本机实际路径；经 Plugin Manager 以 link 安装时可保留 '.'

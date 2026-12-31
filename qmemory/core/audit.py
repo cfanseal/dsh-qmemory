@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from . import score, verify
+from . import impact, score, verify
 from .util import to_date
 
 RULES = (
@@ -27,6 +27,8 @@ RULES = (
     ("scope-mismatch", "warn", "库的 scope_kind 与节点 scope 不一致（写错库）"),
     ("cross-scope-dupe", "warn", "同一个 key 同时出现在多个域"),
     ("job-orphan", "warn", "runs.jsonl 里的 job 在 jobs.jsonl 里没有定义（QM-62 第 12 条）"),
+    ("legacy-edge-direction", "warn",
+     "存量 supports/applies/migrates/contradicts 边方向为 legacy，不参与影响传播（link 重链即转 forward）"),
 )
 
 
@@ -66,6 +68,14 @@ def _rules_with_subject(store, today=None, ttl_days: int = 90) -> list[tuple[str
             out.append(("orphan-edge", "error",
                         "边 #%s %s→%s 端点不存在" % (e["id"], e["a"], e["b"]),
                         "edge:%s" % e["id"]))
+
+    # 3b) 存量边方向未确认：legacy 不自动传播（0.6 判断台账）
+    for e in impact.legacy_edges(store):
+        out.append(("legacy-edge-direction", "warn",
+                    "边 #%s %s -[%s]-> %s 方向=legacy，不参与自动影响传播；"
+                    "重跑 qmemory link 确认方向后转为 forward" % (
+                        e["id"], e["a"], e["rel"], e["b"]),
+                    "edge:%s" % e["id"]))
 
     # 4) 悬空的 supersede 指针
     for n in nodes:
@@ -131,7 +141,7 @@ def _rules_with_subject(store, today=None, ttl_days: int = 90) -> list[tuple[str
         from . import jobs as jobs_mod
         runs = jobs_mod.runs(store.path, n=100000)
         job_ids = {j.get("id") for j in jobs_mod.list_jobs(store.path)}
-        orphans = sorted({r.get("job") for r in runs
+        orphans = sorted({str(r.get("job")) for r in runs
                           if r.get("job") and r["job"] not in job_ids})
         for jid in orphans:
             out.append(("job-orphan", "warn",
@@ -171,6 +181,19 @@ def run(store, today=None, ttl_days: int = 90, extra_stores=None) -> dict:
         by_level[level] = by_level.get(level, 0) + 1
     hits = [(r, lv, d) for r, lv, d, _s in rows]
     return {"total": len(hits), "by_level": by_level, "findings": hits}
+
+
+def scan(store, today=None, ttl_days: int = 90) -> dict:
+    """只读扫描：同 run 的规则结果，但不写 findings 台账（MCP/只读工具用）。"""
+    rows = _rules_with_subject(store, today=today, ttl_days=ttl_days)
+    by_level = {"error": 0, "warn": 0, "info": 0}
+    for _r, level, _d, _s in rows:
+        by_level[level] = by_level.get(level, 0) + 1
+    return {
+        "total": len(rows),
+        "by_level": by_level,
+        "findings": [(r, lv, d) for r, lv, d, _s in rows],
+    }
 
 
 def summary(store) -> dict:

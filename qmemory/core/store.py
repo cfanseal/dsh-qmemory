@@ -2,20 +2,28 @@
 """SQLite 存储层 —— 知识库唯一真源。
 
 表：nodes（知识）· edges（边）· uses（采用明细）· asserts（断言）·
-    candidates（涌现候选）· findings（审计发现）· meta（元信息）。
+    candidates（涌现候选）· findings（审计发现）· reviews（复核）·
+    impacts（影响）· meta（元信息）；schema v4 含归档字段。
 memory/ 目录只是 export 出来的观察视图，可随时重建。
 """
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
 from . import config
 from .util import now_iso, sha1_short, to_date
 
-SCHEMA_VERSION = "2"   # 0.5：nodes 加 origin 列（QM-24 promote 的来源）
+SCHEMA_VERSION = "4"   # 0.7：archive/soft-delete 字段（confidence / reviews / impacts 见 v3）
+
+
+class SchemaUpgradeRequired(RuntimeError):
+    """只读打开旧 schema 时的明确错误：先跑一次可写命令完成迁移。"""
 
 KINDS = ("judgment", "fact", "entity", "opinion", "question")
 STAGES = ("active", "settled", "superseded", "retired")
@@ -42,6 +50,7 @@ DDL = (
         as_of TEXT,
         falsified_by TEXT,
         verdict TEXT NOT NULL DEFAULT 'pending',
+        confidence REAL NOT NULL DEFAULT 0.5,
         hits INTEGER NOT NULL DEFAULT 0,
         shown INTEGER NOT NULL DEFAULT 0,
         rejected INTEGER NOT NULL DEFAULT 0,
@@ -51,6 +60,8 @@ DDL = (
         superseded_by TEXT,
         origin TEXT,
         escape_flag INTEGER NOT NULL DEFAULT 0,
+        archived_at TEXT,
+        archive_reason TEXT,
         brightness REAL NOT NULL DEFAULT 0,
         stars INTEGER NOT NULL DEFAULT 1,
         degree INTEGER NOT NULL DEFAULT 0,
@@ -66,6 +77,7 @@ DDL = (
         b TEXT NOT NULL,
         rel TEXT NOT NULL,
         kind4 TEXT NOT NULL DEFAULT 'semantic',
+        direction TEXT NOT NULL DEFAULT 'legacy',
         strength REAL NOT NULL DEFAULT 3.0,
         weight REAL NOT NULL DEFAULT 0,
         cross_validate INTEGER NOT NULL DEFAULT 1,
@@ -92,6 +104,7 @@ DDL = (
         group_name TEXT NOT NULL DEFAULT 'default',
         text TEXT NOT NULL,
         key TEXT,
+        migrated_from TEXT,
         due TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'pending',
         note TEXT NOT NULL DEFAULT '',
@@ -120,6 +133,42 @@ DDL = (
         updated_at TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status)",
+    """CREATE TABLE IF NOT EXISTS reviews(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key TEXT NOT NULL,
+        assert_id INTEGER,
+        decision TEXT NOT NULL,
+        evidence TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        actor TEXT NOT NULL DEFAULT 'user',
+        requested_by TEXT NOT NULL DEFAULT 'user',
+        previous_verdict TEXT,
+        next_verdict TEXT,
+        due_after TEXT,
+        confidence_after REAL,
+        request_id TEXT UNIQUE,
+        created_at TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_reviews_key ON reviews(key)",
+    "CREATE INDEX IF NOT EXISTS idx_reviews_assert ON reviews(assert_id)",
+    "CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews(created_at)",
+    """CREATE TABLE IF NOT EXISTS impacts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_key TEXT NOT NULL,
+        target_key TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        source_ref TEXT NOT NULL,
+        depth INTEGER NOT NULL DEFAULT 1,
+        path TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL,
+        resolved_at TEXT,
+        resolved_by TEXT,
+        fp TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_impacts_target ON impacts(target_key, status)",
+    "CREATE INDEX IF NOT EXISTS idx_impacts_source ON impacts(source_key, status)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_impacts_open ON impacts(fp) WHERE status='open'",
     """CREATE TABLE IF NOT EXISTS meta(
         key TEXT PRIMARY KEY,
         value TEXT
@@ -130,6 +179,7 @@ _NODE_UPDATABLE = {
     "kind", "scope", "title", "claim", "body", "trigger", "tags", "entities",
     "stage", "as_of", "falsified_by", "verdict", "hits", "shown", "rejected",
     "last_used", "revise_count", "supersedes", "superseded_by", "origin", "escape_flag",
+    "archived_at", "archive_reason", "confidence",
     "brightness", "stars", "degree", "created_at", "updated_at",
 }
 
@@ -151,13 +201,23 @@ class Store:
     def __init__(self, path: str | Any = ":memory:", *, readonly: bool = False):
         self.readonly = bool(readonly)
         self.path = str(path) if str(path) == ":memory:" else config.prepare(path)
+        self._tx_depth = 0
         if self.readonly and self.path != ":memory:":
             uri = "file:%s?mode=ro" % Path(self.path).as_posix()
             self.conn = sqlite3.connect(uri, uri=True)
             self.conn.row_factory = sqlite3.Row
+            try:
+                self._check_readonly_schema()
+            except Exception:
+                self.conn.close()
+                raise
             return
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
+        try:
+            self.conn.execute("PRAGMA busy_timeout=5000")
+        except sqlite3.Error:
+            pass
         try:
             self.conn.execute("PRAGMA journal_mode=WAL")
         except sqlite3.Error:
@@ -165,14 +225,61 @@ class Store:
         self._init_schema()
 
     # ── 基础 ────────────────────────────────────────────────
+    def _existing_schema_version(self) -> str | None:
+        try:
+            row = self.conn.execute(
+                "SELECT value FROM meta WHERE key='schema_version'").fetchone()
+            return str(row[0]) if row else None
+        except sqlite3.Error:
+            return None
+
+    def _check_readonly_schema(self) -> None:
+        ver = self._existing_schema_version()
+        if ver != SCHEMA_VERSION:
+            raise SchemaUpgradeRequired(
+                "qMemory 数据库 schema=%s，当前代码需要 v%s；只读连接不能自动迁移。"
+                "请先执行一次可写命令（如 qmemory init 或 qmemory add）"
+                "并确认备份后再读。db=%s" % (ver or "missing", SCHEMA_VERSION, self.path)
+            )
+
+    def _backup_before_migration(self, old_ver: str) -> Path:
+        p = Path(self.path)
+        dst_dir = p.parent / "backups"
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        dst = dst_dir / ("%s-v%s-%s%s" % (p.stem, old_ver, stamp, p.suffix or ".db"))
+        if dst.exists():
+            dst = dst_dir / ("%s-v%s-%s-%s%s" % (p.stem, old_ver, stamp, "x", p.suffix or ".db"))
+        try:
+            self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            pass
+        shutil.copy2(p, dst)
+        return dst
+
     def _init_schema(self) -> None:
+        old_ver = self._existing_schema_version()
+        if old_ver and old_ver != SCHEMA_VERSION and self.path != ":memory:":
+            self._backup_before_migration(old_ver)
         with self.conn:
             for stmt in DDL:
                 self.conn.execute(stmt)
-            # v1 → v2 迁移：老库没有 origin 列就补上（幂等）
+            # v1/v2 → v3 迁移：只加列/建表，不改旧行（幂等）。
             cols = {r[1] for r in self.conn.execute("PRAGMA table_info(nodes)").fetchall()}
             if "origin" not in cols:
                 self.conn.execute("ALTER TABLE nodes ADD COLUMN origin TEXT")
+            if "confidence" not in cols:
+                self.conn.execute("ALTER TABLE nodes ADD COLUMN confidence REAL NOT NULL DEFAULT 0.5")
+            if "archived_at" not in cols:
+                self.conn.execute("ALTER TABLE nodes ADD COLUMN archived_at TEXT")
+            if "archive_reason" not in cols:
+                self.conn.execute("ALTER TABLE nodes ADD COLUMN archive_reason TEXT")
+            ecols = {r[1] for r in self.conn.execute("PRAGMA table_info(edges)").fetchall()}
+            if "direction" not in ecols:
+                self.conn.execute("ALTER TABLE edges ADD COLUMN direction TEXT NOT NULL DEFAULT 'legacy'")
+            acols = {r[1] for r in self.conn.execute("PRAGMA table_info(asserts)").fetchall()}
+            if "migrated_from" not in acols:
+                self.conn.execute("ALTER TABLE asserts ADD COLUMN migrated_from TEXT")
             self.conn.execute(
                 "INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', ?)",
                 (SCHEMA_VERSION,),
@@ -186,6 +293,29 @@ class Store:
                 "INSERT OR IGNORE INTO meta(key, value) VALUES('created_at', ?)",
                 (now_iso(),),
             )
+
+    @contextmanager
+    def transaction(self):
+        """One atomic write transaction (BEGIN IMMEDIATE)."""
+        if self._tx_depth:
+            # 内层不另开事务；由最外层统一 commit/rollback。
+            self._tx_depth += 1
+            try:
+                yield self.conn
+            finally:
+                self._tx_depth -= 1
+            return
+        self.conn.execute("BEGIN IMMEDIATE")
+        self._tx_depth += 1
+        try:
+            yield self.conn
+        except BaseException:
+            self.conn.rollback()
+            raise
+        else:
+            self.conn.commit()
+        finally:
+            self._tx_depth -= 1
 
     def close(self) -> None:
         try:
@@ -239,6 +369,9 @@ class Store:
         supersedes: str | None = None,
         origin: str | None = None,
         escape: bool | None = None,
+        confidence: float | None = None,
+        archived_at: str | None = None,
+        archive_reason: str | None = None,
     ) -> dict:
         """写入一条知识。已存在时：只覆盖显式传入（非 None）的字段。"""
         key = str(key).strip()
@@ -253,6 +386,13 @@ class Store:
             raise ValueError("verdict 必须是 %s，收到 %r" % (VERDICTS, verdict))
         if kind is not None and kind not in KINDS:
             raise ValueError("kind 必须是 %s，收到 %r" % (KINDS, kind))   # QM-14：KINDS 不再是死常量
+        if confidence is not None:
+            try:
+                confidence = float(confidence)
+            except (TypeError, ValueError):
+                raise ValueError("confidence 必须是 0..1 的数字")
+            if not (0.0 <= confidence <= 1.0):
+                raise ValueError("confidence 必须在 0..1，收到 %r" % confidence)
 
         def _tag(v):
             if v is None:
@@ -270,8 +410,9 @@ class Store:
         if old is None:
             self.conn.execute(
                 "INSERT INTO nodes(key, kind, scope, title, claim, body, trigger, tags, entities,"
-                " stage, as_of, falsified_by, verdict, supersedes, origin, escape_flag, created_at, updated_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " stage, as_of, falsified_by, verdict, confidence, supersedes, origin, escape_flag,"
+                " archived_at, archive_reason, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     key,
                     kind or "judgment",
@@ -286,9 +427,12 @@ class Store:
                     _date(as_of),
                     falsified_by or "",
                     verdict or "pending",
+                    0.5 if confidence is None else confidence,
                     supersedes,
                     origin,
                     1 if escape else 0,
+                    archived_at,
+                    archive_reason,
                     now,
                     now,
                 ),
@@ -300,7 +444,8 @@ class Store:
                 ("body", body), ("trigger", trigger), ("tags", _tag(tags)),
                 ("entities", _tag(entities)), ("stage", stage), ("as_of", _date(as_of)),
                 ("falsified_by", falsified_by), ("verdict", verdict), ("supersedes", supersedes),
-                ("origin", origin),
+                ("origin", origin), ("confidence", confidence),
+                ("archived_at", archived_at), ("archive_reason", archive_reason),
             ):
                 if val is not None:
                     sets.append("%s=?" % col)
@@ -361,6 +506,7 @@ class Store:
         strength: float = 3.0,
         evidence: str = "",
         cross_validate: int = 1,
+        direction: str = "forward",
     ) -> dict:
         """加一条边（同 a,b,rel 幂等 upsert）。weight 按 graph.edge_weight 公式算。"""
         from . import graph
@@ -375,16 +521,18 @@ class Store:
         k4 = kind4 or graph.infer_kind4(rel)
         if k4 not in graph.KIND4_WEIGHT:
             raise ValueError("kind4 必须是 %s，收到 %r" % (tuple(graph.KIND4_WEIGHT), k4))
+        if direction not in ("forward", "legacy"):
+            raise ValueError("direction 必须是 forward / legacy，收到 %r" % (direction,))
         w = graph.edge_weight(kind4=k4, rel=rel, strength=strength, cross_validate=cross_validate)
         now = now_iso()
         with self.conn:
             self.conn.execute(
-                "INSERT INTO edges(a, b, rel, kind4, strength, weight, cross_validate, evidence, created_at, updated_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?)"
+                "INSERT INTO edges(a, b, rel, kind4, direction, strength, weight, cross_validate, evidence, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)"
                 " ON CONFLICT(a, b, rel) DO UPDATE SET kind4=excluded.kind4, strength=excluded.strength,"
                 " weight=excluded.weight, cross_validate=excluded.cross_validate, evidence=excluded.evidence,"
-                " updated_at=excluded.updated_at",
-                (a, b, rel, k4, float(strength), float(w), int(cross_validate), evidence or "", now, now),
+                " direction=excluded.direction, updated_at=excluded.updated_at",
+                (a, b, rel, k4, direction, float(strength), float(w), int(cross_validate), evidence or "", now, now),
             )
         return self.edge_get(a, b, rel)  # type: ignore[return-value]
 
@@ -480,7 +628,7 @@ class Store:
                 "INSERT INTO asserts(group_name, text, key, due, status, created_at) VALUES (?,?,?,?, 'pending', ?)",
                 (group or "default", text, key, d.isoformat(), now_iso()),
             )
-        return int(cur.lastrowid)
+        return int(cur.lastrowid or 0)
 
     def assert_get(self, aid: int) -> dict | None:
         return _row(self.conn.execute("SELECT * FROM asserts WHERE id=?", (int(aid),)).fetchone())
@@ -522,7 +670,7 @@ class Store:
                 "INSERT INTO candidates(fp, kind, payload, score, status, created_at) VALUES (?,?,?,?, 'open', ?)",
                 (fp, kind, json.dumps(payload, ensure_ascii=False), float(score), now_iso()),
             )
-        return int(cur.lastrowid), True
+        return int(cur.lastrowid or 0), True
 
     def cand_get(self, cid: int) -> dict | None:
         r = _row(self.conn.execute("SELECT * FROM candidates WHERE id=?", (int(cid),)).fetchone())

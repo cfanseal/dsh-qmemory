@@ -20,6 +20,29 @@ def _load_install():
 
 
 class TestPluginInstall(unittest.TestCase):
+    def test_dsh_home_prefers_existing_layout(self):
+        """QM-66：没有 DSH_HOME 时，新目录无 profiles 就回退旧目录。"""
+        inst = _load_install()
+        old_env = {k: os.environ.get(k) for k in ("DSH_HOME", "HOME", "USERPROFILE")}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            os.environ.pop("DSH_HOME", None)
+            os.environ["HOME"] = d
+            os.environ["USERPROFILE"] = d
+            try:
+                new = os.path.join(d, ".dsh")
+                old = os.path.join(d, ".robowork", "dsh-home")
+                self.assertEqual(inst.dsh_home(), new)
+                os.makedirs(os.path.join(old, "profiles"))
+                self.assertEqual(inst.dsh_home(), old)
+                os.makedirs(os.path.join(new, "profiles"))
+                self.assertEqual(inst.dsh_home(), new)
+            finally:
+                for k, v in old_env.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
     def test_uninstall_keeps_other_entries(self):
         inst = _load_install()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

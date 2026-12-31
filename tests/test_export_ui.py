@@ -16,7 +16,7 @@ class TestExport(StoreCase):
     def setUp(self):
         super().setUp()
         self.add("inv.pb", "PB 分位刻画估值位置", title="PB 分位", trigger="PB分位",
-                 tags="投研,估值", body="正文第一行\n正文第二行")
+                 tags="投研,估值", body="正文第一行\n正文第二行", confidence=0.83)
         self.add("learn.ar", "主动回忆比重读更有效", title="主动回忆", trigger="主动回忆",
                  kind="judgment")
         graph.refresh(self.store, today=TODAY)
@@ -37,6 +37,7 @@ class TestExport(StoreCase):
         self.assertIn("## Body", md)
         self.assertIn("## 边", md)
         self.assertIn("learn.ar", md)
+        self.assertIn("confidence: 0.83", md)
         idx = (out / "INDEX.md").read_text(encoding="utf-8")
         self.assertIn("inv.pb", idx)
 
@@ -49,6 +50,7 @@ class TestExport(StoreCase):
         self.assertEqual(d["claim"], "PB 分位刻画估值位置")
         self.assertEqual(d["body"], "正文第一行\n正文第二行")
         self.assertEqual(d["front"]["tags"], "投研,估值")
+        self.assertEqual(d["front"]["confidence"], "0.83")
 
     def test_import_into_new_store(self):
         out = Path(self.tmp.name) / "memory"
@@ -66,6 +68,7 @@ class TestExport(StoreCase):
         self.assertEqual(n["body"], "正文第一行\n正文第二行")
         self.assertEqual(n["as_of"], "2026-12-20")
         self.assertEqual(n["falsified_by"], "若出现反例则证伪")
+        self.assertAlmostEqual(n["confidence"], 0.83)
         self.assertEqual(n["hits"], 0)          # 运行账不回灌
         # 再导一次 → updated
         r2 = export.import_markdown(st2, out)

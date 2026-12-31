@@ -28,8 +28,17 @@ MARK = "# qMemory 插件开关（plugin/install.py --disable / --enable 写）"
 
 
 def dsh_home():
-    return os.environ.get("DSH_HOME") or os.path.join(
-        os.path.expanduser("~"), ".dsh")
+    env = os.environ.get("DSH_HOME")
+    if env:
+        return env
+    new = os.path.join(os.path.expanduser("~"), ".dsh")
+    old = os.path.join(os.path.expanduser("~"), ".robowork", "dsh-home")
+    # QM-66：先看新目录有没有 profiles；没有则兼容旧安装目录。
+    if os.path.isdir(os.path.join(new, "profiles")):
+        return new
+    if os.path.isdir(os.path.join(old, "profiles")):
+        return old
+    return new
 
 
 def default_profile():

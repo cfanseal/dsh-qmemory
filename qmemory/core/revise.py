@@ -9,7 +9,8 @@
 """
 from __future__ import annotations
 
-from .util import sha1_short, tokenize
+from . import impact
+from .util import now_iso, sha1_short, tokenize
 
 CONFLICT_THRESHOLD = 0.55
 
@@ -45,7 +46,7 @@ def remember(store, claim: str, *, key: str | None = None, kind: str = "judgment
              title: str | None = None, body: str | None = None, trigger: str | None = None,
              tags=(), entities=(), as_of: str | None = None, falsified_by: str | None = None,
              verdict: str | None = None, scope: str = "default",
-             allow_missing: bool = False) -> dict:
+             allow_missing: bool = False, confidence: float | None = None) -> dict:
     """写一条知识。必填 as_of + falsified_by；返回 {node, conflicts, escape}。"""
     claim = (claim or "").strip()
     if not claim:
@@ -69,6 +70,7 @@ def remember(store, claim: str, *, key: str | None = None, kind: str = "judgment
         entities=list(entities) if not isinstance(entities, str) else entities,
         stage="active", as_of=as_of, falsified_by=falsified_by,
         verdict=verdict or "pending", scope=scope, escape=bool(missing),
+        confidence=confidence,
     )
     conflicts = find_conflicts(store, claim, exclude=k)
     return {"node": node, "conflicts": conflicts, "escape": bool(missing)}
@@ -76,12 +78,15 @@ def remember(store, claim: str, *, key: str | None = None, kind: str = "judgment
 
 def revise(store, key: str, note: str = "", new_claim: str | None = None, *,
            new_key: str | None = None, new_title: str | None = None,
-           as_of: str | None = None, falsified_by: str | None = None) -> dict:
+           as_of: str | None = None, falsified_by: str | None = None,
+           new_proposition: bool = False, confidence: float | None = None) -> dict:
     """修订一条知识。
 
     - 只给 note：正文追加 `[revise] note`，revise_count+1（不改 claim）
     - 给 new_claim：新节点继承旧节点的 kind/tags/trigger/scope/falsified_by，
       supersedes=旧 key；旧节点 stage=superseded、superseded_by=新 key（降权不删）
+    - 默认把旧版本的 pending asserts 迁到新版本（保留 due，写 migrated_from）；
+      只有 new_proposition=True 才把 pending asserts 置 void（旧 true/false 保留）。
     """
     old = store.node_get(key)
     if old is None:
@@ -89,6 +94,8 @@ def revise(store, key: str, note: str = "", new_claim: str | None = None, *,
     note = (note or "").strip()
     if not new_claim and not note:
         raise ValueError("revise 至少要给 note 或 new_claim")
+    if new_proposition and not new_claim:
+        raise ValueError("new_proposition 需要同时给 new_claim")
     n_old = int(old.get("revise_count") or 0)
 
     if not new_claim:
@@ -110,6 +117,33 @@ def revise(store, key: str, note: str = "", new_claim: str | None = None, *,
         as_of=as_of or old.get("as_of"),
         falsified_by=falsified_by if falsified_by is not None else old.get("falsified_by"),
         verdict="pending", scope=old.get("scope"), supersedes=key,
+        confidence=confidence,
     )
     store.node_update(key, stage="superseded", superseded_by=nk, revise_count=n)
-    return {"key": key, "new_key": nk, "node": node}
+    migrated = 0
+    voided = 0
+    created_impacts: list[dict] = []
+    with store.transaction():
+        pending = store.assert_list(status="pending", key=key)
+        if new_proposition:
+            for a in pending:
+                store.conn.execute(
+                    "UPDATE asserts SET status='void', note=?, judged_at=? WHERE id=?",
+                    ((("superseded by %s" % nk) if not a.get("note") else
+                      "%s [superseded by %s]" % (a["note"], nk)), now_iso(), int(a["id"])),
+                )
+            voided = len(pending)
+        else:
+            for a in pending:
+                store.conn.execute(
+                    "UPDATE asserts SET key=?, migrated_from=COALESCE(migrated_from, ?)"
+                    " WHERE id=?", (nk, key, int(a["id"])))
+            migrated = len(pending)
+        # 修订影响：从旧版本沿 forward 语义边给下游留一条 open impact。
+        created_impacts = impact.propagate(
+            store, key, "revised", "revise:%s->%s" % (key, nk))
+    return {
+        "key": key, "new_key": nk, "node": node,
+        "asserts_migrated": migrated, "asserts_voided": voided,
+        "impacts": created_impacts,
+    }

@@ -45,6 +45,29 @@ METRICS = {
         "formula": "runs.jsonl 里 status==ok 的 run 数 / 全部 run 数（0 个 run → None）",
         "source": "jobs",
     },
+    "falsifier_coverage": {
+        "label": "证伪条件覆盖率",
+        "formula": "active/settled judgment 节点中 falsified_by 非空且 as_of 非空的数 / active/settled judgment 节点数",
+    },
+    "review_on_time_rate": {
+        "label": "按期复核率",
+        "formula": "status∈{true,false} 且 due 非空的断言中 judged_at[:10] <= 原始 asserts.due 的比例；void 不计",
+    },
+    "open_impact_count": {
+        "label": "未收口影响数",
+        "formula": "impacts.status='open' 的行数（越低越好；不是百分比）",
+        "kind": "count",
+    },
+    "overdue_review_count": {
+        "label": "待复核队列数",
+        "formula": "review_queue(today) 的 total = open_impacts + due_asserts + stale_nodes + orphaned_asserts",
+        "kind": "count",
+    },
+    "confidence_brier": {
+        "label": "置信度 Brier",
+        "formula": "取当前 verdict∈{supported,falsified} 节点最近一条带 confidence_after 的 supported/falsified review：mean((confidence_after - outcome)^2)，outcome=supported 1 / falsified 0；无样本→None；越低越好",
+        "kind": "score",
+    },
 }
 
 STAR_HEALTH_FORMULA = (
@@ -63,6 +86,33 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
     valid = sum(1 for e in edges if (e.get("weight") or 0) > 0)
     active_nodes = [n for n in nodes if n["stage"] in ("active", "settled")]
     bright = sum(1 for n in active_nodes if (n.get("brightness") or 0) >= BRIGHT_NODE_THRESHOLD)
+    judgments = [n for n in active_nodes if n.get("kind") == "judgment"]
+    with_falsifier = [
+        n for n in judgments
+        if str(n.get("falsified_by") or "").strip() and str(n.get("as_of") or "").strip()
+    ]
+    on_time_asserts = [
+        a for a in store.assert_list()
+        if a.get("status") in ("true", "false") and str(a.get("due") or "").strip()
+    ]
+    on_time = sum(
+        1 for a in on_time_asserts
+        if str(a.get("judged_at") or "")[:10] and str(a["judged_at"])[:10] <= str(a["due"])
+    )
+    try:
+        from . import review as review_mod
+        queue = review_mod.review_queue(store, today=t)
+        overdue_count = queue["counts"]["total"]
+        open_impacts = queue["counts"]["open_impacts"]
+    except Exception:  # noqa: BLE001
+        overdue_count = None
+        open_impacts = None
+    try:
+        from . import calibration
+        cal = calibration.report(store)
+    except Exception:  # noqa: BLE001
+        cal = {"n": 0, "brier": None, "ece": None, "avg_confidence": None,
+               "outcome_rate": None}
 
     from .emerge import conversion_rate
 
@@ -83,6 +133,11 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
         "emergence_conversion": conversion_rate(store),
         "jobs_success_rate": _jobs_success_rate(store),
         "bright_node_ratio": (bright / len(active_nodes)) if active_nodes else None,
+        "falsifier_coverage": (len(with_falsifier) / len(judgments)) if judgments else None,
+        "review_on_time_rate": (on_time / len(on_time_asserts)) if on_time_asserts else None,
+        "open_impact_count": open_impacts,
+        "overdue_review_count": overdue_count,
+        "confidence_brier": cal.get("brier"),
         "_detail": {
             "judgments": fb["judgments"],
             "adopted_nodes": fb["adopted_nodes"],
@@ -97,6 +152,14 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
             "active_nodes": len(active_nodes),
             "ttl_days": int(ttl_days),
             "today": t.isoformat(),
+            "judgments_active": len(judgments),
+            "judgments_with_falsifier": len(with_falsifier),
+            "reviewed_asserts": len(on_time_asserts),
+            "reviewed_on_time": on_time,
+            "calibration_n": cal.get("n", 0),
+            "calibration_ece": cal.get("ece"),
+            "calibration_avg_confidence": cal.get("avg_confidence"),
+            "calibration_outcome_rate": cal.get("outcome_rate"),
         },
     }
 

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "qMemory star map",
-    "description": "Recalls project memories and one rule into each agent turn, and sends a brief once per session per local day. Routine injections stay in the session log and model history but are hidden from the chat view by the plugin's client half; failure notices remain visible. It runs the local qmemory CLI against the workspace's .qmemory/qMemory.db and activates only when AGENTS.md contains the qMemory:on marker comment. Python 3.11+ and qmemory must be available; it never uploads memory data. Runtime log: the workspace's .qmemory/qmemory_plugin.log. Disabling the plugin row stops all injections and job ticks.",
+    "description": "Recalls project memories and one rule into each agent turn and sends one brief per session per local day. Since 0.6 it also offers judgment-ledger tools for search, review, revision and reporting; write tools require DSH approval by default. Routine injections stay in the session log and model history but their raw bubbles are hidden from chat; a compact memory bar appears only when due assertions or open impacts exist. It runs the local qmemory CLI against the workspace's .qmemory/qMemory.db and activates only when AGENTS.md contains the qMemory:on marker comment. Python 3.11+ and qmemory must be available; it never uploads memory data. Runtime log: the workspace's .qmemory/qmemory_plugin.log. Disabling the plugin row stops injections, tools and job ticks.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -6,6 +6,7 @@
 
 # 观察导出目录（可用 `qmemory export` 重建）
 memory/
+ledger/
 
 # Python
 __pycache__/

@@ -5,7 +5,7 @@
 
 ---
 
-## 1. 六个指标
+## 1. 十二个指标
 
 | 指标（键） | 公式 | 分母为 0 时 |
 |---|---|---|
@@ -15,11 +15,17 @@
 | 过期未复员率（`stale_rate`） | `as_of` 早于 TTL 且 `verdict=pending` 的活跃节点数 / 带 `as_of` 的活跃节点数 | `None` |
 | 边密度（`edge_density`） | `edges / nodes`；同时给有效边占比 = `weight>0` 的边 / 全部边 | `None` |
 | 涌现候选转化率（`emergence_conversion`） | `accepted` 候选 / (`accepted` + `dismissed` 候选) | `None` |
+| 任务成功率（`jobs_success_rate`） | `jobs/runs.jsonl` 中 `status==ok` 的 run 数 / 全部 run 数 | `None`（0 个 run） |
+| 证伪条件覆盖率（`falsifier_coverage`） | active/settled judgment 中 `falsified_by` 与 `as_of` 都非空的数量 / active/settled judgment 数 | `None` |
+| 按期复核率（`review_on_time_rate`） | `status∈{true,false}` 且 `due` 非空的断言中，`judged_at[:10] <= 原始 asserts.due` 的比例；void 不计 | `None` |
+| 未收口影响数（`open_impact_count`） | `impacts.status='open'` 的行数（整数，越低越好） | 0 |
+| 待复核队列数（`overdue_review_count`） | `review_queue(today).total` = open impacts + 到期断言 + stale 节点 + 孤儿断言（整数） | 0 |
+| 置信度 Brier（`confidence_brier`） | 当前 supported/falsified 节点取最近一条带 `confidence_after` 的 supported/falsified review：`mean((confidence_after - outcome)^2)`，outcome=supported 1 / falsified 0；还有 ECE = 分桶加权置信度-支持率差 | `None`（无样本） |
 
 > 「活跃节点」= `stage ∈ {active, settled}`；「judgment 节点」= `kind='judgment'`（doc/事实/问题不计入采用率分母）。
 > `None` 表示「分母为 0、算不出来」，与 0 区分（避免「看起来像 0%」的假数字）。
 
-### 附带的两个比值（不进 6 项，但报告里有）
+### 附带的两个比值（不进 12 项，但报告里有）
 
 | 名称 | 公式 |
 |---|---|
@@ -55,6 +61,10 @@ brightness = 0.4 · norm(hits_eff) + 0.3 · recency + 0.2 · confidence + 0.1 ·
 
 再乘 **stage 因子**：`active 1.0 / settled 0.9 / superseded 0.3 / retired 0.2`。最后截断到 `[0, 1]`。
 
+> 0.6 的 `nodes.confidence` 是**主观置信度**（0..1，可由 `add --confidence` 或 `review --confidence-after` 写入），与上表的 verdict confidence **不是同一个字段**；它不进入亮度、检索或排序，只在 get/report/export 展示。
+
+> 0.7 的 `confidence_brier` 使用 review 的 `confidence_after` 与最终 verdict 对齐；它不改变节点亮度，也不是外部校准结果。样例：两个节点，复核 confidence 0.8 最后 supported、0.2 最后 falsified → Brier = `(0.04+0.04)/2 = 0.04`；ECE = 各桶 0.2 加权平均 = 0.20。
+
 **星等**：`stars = 1 + min(4, floor(brightness × 5))` → 1..5 星（5 最亮）。
 
 `graph.explain_brightness(node, max_hits, max_degree, today)` 返回所有中间量（`hits_eff / norm_hits /
@@ -83,6 +93,18 @@ weight = rel_weight(rel) × min(strength / 5, 1) × cross_validate_count
 `strength` 默认 3.0（= 0.6 的强度折扣），**超过 5 封顶**；`cross_validate_count` = 交叉验证证据条数（默认 1）。
 
 例：`supports, strength=5, cv=1 → 1.0`；`cooccurs, strength=5 → 0.2`；`supports, strength=5, cv=2 → 2.0`。
+
+### 边方向（0.6 判断台账）
+
+- `a --rel--> b` 表示 **a 对 b** 的关系：`supports` = a 支持 b；`applies` = a 适用于 b；`migrates` = a 迁移到 b。
+- 只有 `direction='forward'` 的 supports/applies/migrates 边参与影响传播（默认 2 跳），`contradicts` 只从源节点走 1 跳；`legacy` 不自动传播。
+- 新 `qmemory link` 写 `forward`；重跑 link 会把存量边更新为 `forward`。`qmemory audit` 的 `legacy-edge-direction` 列出未确认方向的语义/张力边。
+
+### 判断台账指标样例（可复算）
+
+有 3 个 active judgment，其中 2 个同时有 `falsified_by` + `as_of` → `falsifier_coverage = 2/3 ≈ 0.6667`。
+有 2 条已判定断言，原始 due 为 1 月 10 日与 1 月 15 日；judged_at 分别为 1 月 9 日与 1 月 20 日 → `review_on_time_rate = 1/2 = 0.5`（即使中途延期过，仍按原始 due）。
+当前 open impacts = 3，队列合计 = 5 → `open_impact_count = 3`，`overdue_review_count = 5`。
 
 ---
 
