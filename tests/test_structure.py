@@ -16,6 +16,7 @@ CORE_MODULES = {
     "__init__.py", "store.py", "util.py", "config.py", "graph.py", "recall.py",
     "feedback.py", "revise.py", "verify.py", "emerge.py", "score.py", "audit.py",
     "export.py", "ui.py", "gate.py", "bench.py", "cli.py",
+    "scopes.py", "jobs.py", "admin.py", "trail.py",
 }
 PLUGIN_FILES = {"cordis.patch.yml", "package.json", "install.py", "lib/index.js"}
 

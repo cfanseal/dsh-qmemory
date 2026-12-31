@@ -32,7 +32,9 @@ def _norm(d: dict) -> dict:
 def _cosine(a, b) -> float:
     if not a or not b:
         return 0.0
-    n = min(len(a), len(b))
+    if len(a) != len(b):                       # QM-15：维度不一致要报错，不能静默截断给满分
+        raise ValueError("embedding 维度不一致：%d vs %d" % (len(a), len(b)))
+    n = len(a)
     dot = sum(a[i] * b[i] for i in range(n))
     na = math.sqrt(sum(x * x for x in a[:n]))
     nb = math.sqrt(sum(x * x for x in b[:n]))
@@ -88,9 +90,9 @@ def expand(seed: dict[str, float], edges: list[dict], *, alpha: float = 0.5,
            hops: int = 1) -> dict[str, float]:
     """沿边扩散：新节点得分 = max(种子分 × 边权 × alpha)，多跳递推。"""
     if not seed or hops <= 0:
-        return dict(seed)
+        return {}
     cur = dict(seed)
-    out = dict(seed)
+    out: dict[str, float] = {}
     for _ in range(int(hops)):
         nxt: dict[str, float] = {}
         for e in edges:
@@ -103,6 +105,8 @@ def expand(seed: dict[str, float], edges: list[dict], *, alpha: float = 0.5,
             if b in cur:
                 nxt[a] = max(nxt.get(a, 0.0), cur[b] * w * alpha)
         for k, v in nxt.items():
+            if k in seed:          # QM-03：扩散分量不含词面种子（否则无边节点也会 edge=1.0）
+                continue
             if v > out.get(k, 0.0):
                 out[k] = v
         cur = nxt
@@ -113,13 +117,17 @@ def expand(seed: dict[str, float], edges: list[dict], *, alpha: float = 0.5,
 
 def recall(store, query: str, k: int = 6, *, hops: int = 1, alpha: float = 0.5,
            include_inactive: bool = False, record_shown: bool = True,
-           embedder=None) -> list[dict]:
-    """检索 top-k 知识。返回 [{key,title,claim,kind,stage,score,parts,via,...}]。"""
+           embedder=None, scope=None, min_text: float = 0.0) -> list[dict]:
+    """检索 top-k 知识。返回 [{key,title,claim,kind,stage,score,parts,via,...}]。
+
+    - scope：可选；限定某（些）scope 的节点（str 或 tuple/list）
+    - 相关度下限（QM-02）：词面 / 边 / cosine 全为 0 的节点（纯亮度填充）不再入选
+    """
     q = (query or "").strip()
     if not q:
         return []
     stage = None if include_inactive else ("active", "settled")
-    nodes = store.node_list(stage=stage)
+    nodes = store.node_list(stage=stage, scope=scope)
     if not nodes:
         return []
     live = {n["key"] for n in nodes}
@@ -153,9 +161,17 @@ def recall(store, query: str, k: int = 6, *, hops: int = 1, alpha: float = 0.5,
             score = 0.50 * t + 0.20 * e + 0.15 * b + 0.15 * c
         else:
             score = 0.60 * t + 0.25 * e + 0.15 * b
-        if score <= 0:
+        # QM-02：词面、边、cosine 全为 0 → 只是「亮度填充」，不要
+        if t <= min_text and e <= 0 and c <= 0:
             continue
-        via = "text" if t > 0 else ("edge" if e > 0 else "embedding")
+        if embedder is not None and c > 0 and t <= 0 and e <= 0:
+            via = "embedding"
+        elif t > 0:
+            via = "text"
+        elif e > 0:
+            via = "edge"
+        else:
+            via = "brightness"
         rows.append({
             "key": key, "title": n.get("title"), "claim": n.get("claim"),
             "kind": n.get("kind"), "stage": n.get("stage"), "scope": n.get("scope"),

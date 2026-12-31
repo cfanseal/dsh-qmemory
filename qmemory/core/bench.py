@@ -29,7 +29,14 @@ def load_jsonl(path) -> list[dict]:
     return rows
 
 
-def build_corpus_store(corpus: list[dict]) -> Store:
+def _corpus_today(corpus: list[dict]) -> str:
+    """QM-16：基准日从语料最大 as_of 推导（不再写死 2026-12-30）；没有 as_of 就退回今天。"""
+    dates = [str(r.get("as_of") or "")[:10] for r in corpus if r.get("as_of")]
+    dates = [d for d in dates if len(d) == 10]
+    return max(dates) if dates else __import__("datetime").date.today().isoformat()
+
+
+def build_corpus_store(corpus: list[dict], *, today: str | None = None) -> Store:
     """把语料装进一个内存库（不碰用户数据）。"""
     st = Store(":memory:")
     for row in corpus:
@@ -42,7 +49,7 @@ def build_corpus_store(corpus: list[dict]) -> Store:
             falsified_by=row.get("falsified_by", ""),
             scope=row.get("scope", "bench"),
         )
-    graph.refresh(st, today="2026-12-30")
+    graph.refresh(st, today=today or _corpus_today(corpus))
     return st
 
 

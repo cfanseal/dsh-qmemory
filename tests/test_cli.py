@@ -90,7 +90,7 @@ class TestCLI(unittest.TestCase):
         memdir = os.path.join(self.tmp.name, "memory")
         out = self.run_cli("export", "--dir", memdir)
         self.assertTrue(Path(memdir, "INDEX.md").exists())
-        self.assertTrue(Path(memdir, "k.pb.md").exists())
+        self.assertTrue(list(Path(memdir).glob("k.pb-*.md")))
 
         out = self.run_cli("import", "--dir", memdir)
         self.assertIn("回灌", out)
@@ -139,6 +139,7 @@ class TestConfig(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             proj = Path(d) / "proj"
             (proj / ".qmemory").mkdir(parents=True)
+            (proj / ".qmemory" / "qMemory.db").write_text("x")   # 0.3：有库文件才算项目域（QM-23）
             p = config.default_db_path(cwd=str(proj / "sub"))
             self.assertEqual(p, (proj / ".qmemory" / "qMemory.db").resolve())
 

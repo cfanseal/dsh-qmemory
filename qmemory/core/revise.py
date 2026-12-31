@@ -57,6 +57,12 @@ def remember(store, claim: str, *, key: str | None = None, kind: str = "judgment
             "确要跳过请传 allow_missing=True（会记 escape=1 留痕）" % "、".join(missing)
         )
     k = (key or "").strip() or auto_key(claim)
+    old = store.node_get(k)
+    if old is not None and old.get("stage") == "superseded":
+        # QM-07：不能把 superseded 复活成 active（superseded_by 还留着会自相矛盾）
+        raise ValueError(
+            "节点 %s 已 superseded（被 %s 取代）：请用 qmemory revise，或换一个 key"
+            % (k, old.get("superseded_by") or "?"))
     node = store.node_put(
         k, claim, kind=kind, title=title or claim[:60], body=body, trigger=trigger,
         tags=list(tags) if not isinstance(tags, str) else tags,

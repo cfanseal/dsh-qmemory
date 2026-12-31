@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **112 passed**（`pytest` / `python -m unittest discover -s tests`） |
+| 单元测试 | **138 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 4 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -25,7 +25,7 @@
 它只做三件很多项目**没有成套做**的事：
 
 1. **知识星图（可推演）** —— 节点有亮度/星等，边有四类（语义 / 张力 / 待解 / 共现），一组连通节点 = 星座；每个数字都能点开看公式。
-2. **量化评价（一切可量）** —— 6 个可复跑指标 + 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
+2. **量化评价（一切可量）** —— 7 个可复跑指标（6 核心 + 任务成功率）+ 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
 3. **验证闭环（说得对不对）** —— 写知识必填 `falsified_by`（什么证据会证伪它）+ `as_of`（时效）；到期断言要判；判 false → 节点 `verdict=falsified`。
 
 **三条边界（做 / 不做）**
@@ -133,7 +133,7 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 
 ---
 
-## 5. 量化：6 个指标 + 星图健康度
+## 5. 量化：7 个指标 + 星图健康度
 
 `qmemory stat` 每个指标都带公式（代码里 `score.METRICS[name]["formula"]`）：
 
@@ -145,6 +145,7 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 | 过期未复员率 | as_of 早于 TTL 且 verdict=pending 的活跃节点数 / 带 as_of 的活跃节点数 |
 | 边密度 | edges / nodes（同时给有效边占比 = weight>0 的边 / 全部边） |
 | 涌现候选转化率 | accepted 候选 / (accepted + dismissed 候选) |
+| 任务成功率（0.4） | `jobs/runs.jsonl` 里 status==ok 的 run 数 / 全部 run 数（0 个 run → None） |
 
 **星图健康度** = `0.4×有效边占比 + 0.3×亮节点占比(brightness≥0.5) + 0.3×(1−过期未复员率)`
 
@@ -191,8 +192,20 @@ qmemory audit [run|list|waive <fid>]                  审计台
 qmemory export --dir memory ｜ import --dir memory
 qmemory ui -o ui/index.html                           静态星图
 qmemory bench [--golden …] [--out docs/BENCHMARK.md]
-qmemory gate "<本轮问题>" ｜ qmemory brief            （DSH 插件用）
+qmemory gate "<本轮问题>" --cwd <会话目录> ｜ qmemory brief   （DSH 插件用；--cwd 按项目路由）
+qmemory domains                                        四层域：project / shared / profile / harness
+qmemory migrate-scope [--move]                         0.2→0.3：default→project（--move 搬 shared/profile 行）
+qmemory last [--json]                                  回合记忆栏：上一轮 gate 注入了什么
+qmemory job add "巡检" --when "daily 08:30" --do verify 定时任务（0.4；session/event 触发，无 daemon）
+qmemory job list | tick [--dry] | log [--job ID] | pause <id> | resume <id>
+qmemory job fanout "<任务>" --targets 3                派蜂请求落盘 .qmemory/jobs/fanout/
+qmemory serve [--port 8765] [--read-only]              本地管理台（0.5；仅 127.0.0.1 + token）
 ```
+
+**多域（0.3）**：`profile`（`~/.qmemory/profile.db`，个人）· `shared`（`~/.qmemory/shared.db`，团队）·
+`project`（`<repo>/.qmemory/qMemory.db`）· `harness`（`~/.qmemory/harness/<id>.db`，由 `QMEMORY_HARNESS` 显式给才读）。
+gate 各域各自 recall → 加权 RRF（`Σ w/(60+rank)`，w=project 1.0 / harness 0.9 / shared 0.6 / profile 0.4）→ 逐行装进 900 字。
+`<repo>/.qmemory/scope.json` 可关层；`QMEMORY_HOME` 可换用户级目录。
 
 全局参数 `--db <path>` 可放在子命令前或后；默认 `.qmemory/qMemory.db`（或环境变量 `QMEMORY_DB`；0.1 的旧库 `qmemory.db` 会自动迁移改名）。
 
@@ -203,6 +216,7 @@ qmemory gate "<本轮问题>" ｜ qmemory brief            （DSH 插件用）
 `qmemory/plugin/` 是 DSH 内核插件的薄壳（随包分发，无第三方依赖）：
 
 - 会话开关：该会话 `AGENTS.md` 里有 `<!-- qMemory:on -->` 才启用（**qMemory 独立开关**，项目只需这一行；可用 `QMEMORY_MARK` 环境变量覆盖）
+- 路由（0.3）：`qmemory gate ... --cwd <session cwd>`，按项目找 `.qmemory/`；cwd 缺失 → fail-closed（不注入）
 - 每轮 `user/message` → `python -m qmemory gate "<本轮问题>"` → 注入「回想 + 一条规则」（自动消息，非用户提问）
 - 会话首轮 → `python -m qmemory brief`（幂等，落 `.qmemory/brief_sent.json`）
 
@@ -233,19 +247,23 @@ qMemory/
 ├── qmemory/                    # Python 包（0 依赖）
 │   ├── __init__.py             # 版本 + 公开 API re-export
 │   ├── __main__.py             # python -m qmemory
-│   ├── core/                   # ① 核心实现（16 个模块，六层：存储→星图→回路→量化→观察→入口）
-│   │   ├── store.py            # SQLite 七张表 + CRUD
+│   ├── core/                   # ① 核心实现（20 个模块，六层：存储→星图→回路→量化→观察→入口）
+│   │   ├── store.py            # SQLite 七张表 + CRUD（含 readonly 连接 / kind·端点校验）
 │   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
-│   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding
+│   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding（相关度下限 / scope 过滤）
 │   │   ├── feedback.py         # shown / use / judge / 采用统计
 │   │   ├── revise.py           # remember（必填三件套）/ revise / 冲突提醒
 │   │   ├── verify.py           # 断言 / 到期 / 过期未复员
-│   │   ├── emerge.py           # 涌现候选 scan / accept / dismiss
-│   │   ├── score.py            # 6 指标 + 健康度 + 公式
-│   │   ├── audit.py            # 审计台（9 条规则）
-│   │   ├── export.py           # memory/ 导出 + 回灌
+│   │   ├── emerge.py           # 涌现候选 scan / accept（有动作）/ dismiss
+│   │   ├── score.py            # 7 指标 + 健康度 + 公式
+│   │   ├── audit.py            # 审计台（12 条规则，含 scope-mismatch / cross-scope-dupe）
+│   │   ├── export.py           # memory/ 导出 + 回灌（文件名带 key 短 hash）
 │   │   ├── ui.py               # 单文件静态星图
-│   │   ├── gate.py             # 插件每轮注入 / brief
+│   │   ├── gate.py             # 插件每轮注入（多域加权 RRF）/ brief
+│   │   ├── scopes.py           # 0.3 多域：profile / shared / project / harness
+│   │   ├── jobs.py             # 0.4 jobs / fanout（不进 nodes）
+│   │   ├── admin.py            # 0.5 qmemory serve 管理台
+│   │   ├── trail.py            # 独立审计台账 audit.log（sha 链）
 │   │   ├── bench.py            # benchmark
 │   │   ├── cli.py              # qmemory 命令行
 │   │   └── config.py / util.py
@@ -255,7 +273,7 @@ qMemory/
 │       ├── lib/index.js
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 112 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
+├── tests/                      # 138 个单元测试（18 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -274,17 +292,19 @@ qMemory/
 ## 11. 路线图
 
 - **0.1**：七张表 + recall + verify（三件套）+ stat 6 指标 + audit 9 规则 + emerge + export/import + 静态星图 + plugin 薄壳 + bench + 111 测试
-- **0.2（当前）**：独立会话开关 `<!-- qMemory:on -->`（不再依赖 qFrame）· 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移）
-- **0.3**：星等/衰减的更多可视化（时间轴回放）、`qmemory diff` 快照对比、embedding provider 插件接口
-- **0.4**：投研模板扩展 · `qmemory mcp` 薄适配 · PyPI 发布
+- **0.2**：独立会话开关 `<!-- qMemory:on -->`（不再依赖 qFrame）· 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移）
+- **0.3**：多域（profile / shared / project）+ 按项目路由（`gate --cwd`）；31 条审计缺陷清零（相关度下限、edge 不掩种子、rel 0.7…）
+- **0.4**：harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon、session/event 触发）· `fanout`
+- **0.5（当前）**：`qmemory serve` 本地管理台（只绑 127.0.0.1 + token + 只读模式）· 回合记忆栏 `qmemory last` · `audit.log` sha 链
+- **0.6**：星等/衰减的时间轴回放、`qmemory diff` 快照对比、embedding provider 插件接口、PyPI / MCP 适配
 
 ---
 
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 112 passed
-python -m unittest discover -s tests      # 同样 112 个（标准库，无第三方依赖）
+python -m pytest -q                       # 138 passed
+python -m unittest discover -s tests      # 同样 138 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

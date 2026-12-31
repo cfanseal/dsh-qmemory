@@ -22,9 +22,16 @@ class TestAudit(StoreCase):
         res = audit.run(self.store, today=TODAY)
         self.assertIn("strength-flat", rules_of(res))
 
+    def _raw_orphan_edge(self):
+        """模拟脏库：绕过 store 校验直接写一条端点不存在的边（QM-13 后库层会拦，只能 raw SQL）。"""
+        self.store.conn.execute(
+            "INSERT INTO edges(a,b,rel,kind4,strength,weight,cross_validate,evidence,created_at,updated_at)"
+            " VALUES ('a','ghost','supports','semantic',3.0,0.6,1,'','x','x')")
+        self.store.conn.commit()
+
     def test_orphan_edge(self):
         self.add("a", "A")
-        self.store.edge_add("a", "ghost", "supports")
+        self._raw_orphan_edge()
         res = audit.run(self.store, today=TODAY)
         self.assertIn("orphan-edge", rules_of(res))
         lv = {r: l for r, l, _d in res["findings"]}
@@ -65,7 +72,7 @@ class TestAudit(StoreCase):
 
     def test_fixed_after_change(self):
         self.add("a", "A")
-        self.store.edge_add("a", "ghost", "supports")
+        self._raw_orphan_edge()
         audit.run(self.store, today=TODAY)
         self.assertEqual(audit.summary(self.store)["by_level"]["error"], 1)
         self.store.edge_delete("a", "ghost")

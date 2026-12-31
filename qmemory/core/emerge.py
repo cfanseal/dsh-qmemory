@@ -54,7 +54,45 @@ def scan(store, today=None, *, min_brightness: float = 0.5) -> dict:
 
 
 def accept(store, cid: int) -> dict:
-    return store.cand_resolve(cid, "accepted")
+    """接受候选：不只是改状态，还要有动作（QM-10）。
+
+    - tension → 在两点之间补一条 pending 边（asks）：把「矛盾」变成「待解」
+    - question → 确保 question 节点还在（缺则补）；并写一条 pending 边指向自身兄弟？→ 跳过
+    - isolated → 打一个 `linked` 标签？这里不加；只标记已受理
+    """
+    c = store.cand_get(cid)
+    if c is None:
+        raise KeyError("候选不存在：%s" % cid)
+    kind = c.get("kind")
+    keys = list((c.get("payload") or {}).get("keys") or [])
+    act = "none"
+    if kind == "tension" and len(keys) >= 2:
+        # 张力边两端 → 补一条 pending 边（asks），给「待解」一个落点
+        if store.node_get(keys[0]) and store.node_get(keys[1]):
+            store.edge_add(keys[0], keys[1], "asks", kind4="pending", strength=3.0,
+                           evidence="emerge accept #%s" % cid)
+            act = "pending-edge"
+    elif kind == "question" and keys:
+        k = keys[0]
+        if store.node_get(k) is None:
+            store.node_put(k, (c.get("payload") or {}).get("why") or "待解问题",
+                           kind="question")
+            act = "question-node"
+        else:
+            act = "node-exists"
+    elif kind == "isolated" and keys:
+        # 孤立亮点：给它找一个最近的高亮节点连一条 cooccur 边（机器弱关系）
+        k = keys[0]
+        others = [n for n in store.node_list(stage=("active", "settled"))
+                  if n["key"] != k and (n.get("brightness") or 0) > 0]
+        if others:
+            best = max(others, key=lambda n: n.get("brightness") or 0)
+            store.edge_add(k, best["key"], "cooccurs", kind4="cooccur", strength=1.0,
+                           evidence="emerge accept #%s" % cid)
+            act = "cooccur-edge"
+    out = store.cand_resolve(cid, "accepted")
+    out["action"] = act
+    return out
 
 
 def dismiss(store, cid: int) -> dict:

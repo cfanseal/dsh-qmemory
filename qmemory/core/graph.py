@@ -73,11 +73,14 @@ def infer_kind4(rel: str) -> str:
     return REL_TO_KIND4.get(r, "semantic")
 
 
+UNKNOWN_REL_WEIGHT = 0.7   # QM-04：未知 rel 回落 0.7（与 docs/METRICS.md 对齐，不再等同 supports）
+
+
 def rel_weight(rel: str | None, kind4: str | None) -> float:
     r = (rel or "").strip().lower()
     if r in REL_WEIGHT:
         return REL_WEIGHT[r]
-    return KIND4_WEIGHT.get((kind4 or "semantic").lower(), 0.5)
+    return UNKNOWN_REL_WEIGHT
 
 
 def edge_weight(*, kind4: str | None = None, rel: str | None = None,

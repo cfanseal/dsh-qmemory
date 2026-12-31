@@ -30,7 +30,7 @@ class TestExport(StoreCase):
         self.assertEqual(r["nodes"], 2)
         self.assertTrue((out / "INDEX.md").exists())
         self.assertTrue((out / "_star_map.json").exists())
-        md = (out / "inv.pb.md").read_text(encoding="utf-8")
+        md = next(out.glob("inv.pb-*.md")).read_text(encoding="utf-8")
         self.assertIn("key: inv.pb", md)
         self.assertIn("# PB 分位", md)
         self.assertIn("PB 分位刻画估值位置", md)
@@ -43,7 +43,7 @@ class TestExport(StoreCase):
     def test_parse_roundtrip_fields(self):
         out = Path(self.tmp.name) / "memory"
         export.export_markdown(self.store, out, today=TODAY)
-        d = export.parse_markdown((out / "inv.pb.md").read_text(encoding="utf-8"))
+        d = export.parse_markdown(next(out.glob("inv.pb-*.md")).read_text(encoding="utf-8"))
         self.assertEqual(d["front"]["key"], "inv.pb")
         self.assertEqual(d["title"], "PB 分位")
         self.assertEqual(d["claim"], "PB 分位刻画估值位置")

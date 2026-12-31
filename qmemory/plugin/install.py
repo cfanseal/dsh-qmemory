@@ -138,7 +138,9 @@ def uninstall(profile):
         shutil.rmtree(dst)
     p = os.path.join(base, "cordis.patch.yml")
     if os.path.exists(p):
-        open(p, "w", encoding="utf-8").write(_strip_block(open(p, encoding="utf-8").read()))
+        # QM-01：先读后写（open(p, "w") 会先截断文件，再读就是空串 —— 别把别人的条目清掉）
+        s = open(p, encoding="utf-8").read()
+        open(p, "w", encoding="utf-8").write(_strip_block(s))
     print("[%s] 已卸载 dsh-plugin-qMemory。重启 RoboWork 生效。" % profile)
     return 0
 

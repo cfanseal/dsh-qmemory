@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 from . import (__version__, audit, bench, config, emerge, export, feedback, gate,
-               graph, recall, revise, score, ui, verify)
+               graph, jobs, recall, revise, score, scopes, trail, ui, verify)
 from .store import Store
-from .util import pct
+from .util import now_iso, pct
 
 ROOT = Path(__file__).resolve().parent.parent.parent   # qmemory/core/cli.py → 项目根
 
@@ -58,8 +59,28 @@ def _default_path(rel: str) -> str:
     return str(ROOT / rel)
 
 
+def _write_gate_last(db_path, query: str, text: str, scopes_list=None) -> None:
+    """回合记忆栏数据：上一轮 gate 的注入文本 + hash 快照（0.3 ③）。"""
+    if not db_path or str(db_path) == ":memory:":
+        return
+    try:
+        from .util import sha1_short
+        p = Path(str(db_path)).parent / "gate_last.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps({
+            "ts": now_iso(), "query": (query or "")[:200], "text": text,
+            "chars": len(text), "scopes": scopes_list or ["project"],
+            "sha": sha1_short(text, 12),
+        }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 # ── 各子命令 ────────────────────────────────────────────────
 def cmd_init(args) -> int:
+    if not getattr(args, "db", None):
+        sj = scopes.init_project(os.getcwd(), domain=getattr(args, "domain", None))
+        print("✅ 项目域：id=%s（%s）" % (sj.get("id"), os.path.join(os.getcwd(), ".qmemory")))
     st = _open(args)
     c = st.counts()
     print("✅ qMemory 已就绪：%s" % st.path)
@@ -85,6 +106,7 @@ def cmd_add(args) -> int:
         print("   ⚠ 相似节点 %s（%.2f）%s —— 若冲突请 qmemory revise" % (
             c["key"], c["similarity"], c["claim"]))
     graph.refresh(st)
+    trail.append(st.path, "add", key=n["key"], scope=n.get("scope"))
     st.close()
     return 0
 
@@ -111,10 +133,27 @@ def cmd_get(args) -> int:
 
 
 def cmd_search(args) -> int:
-    st = _open(args)
-    rows = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
-                         record_shown=not args.no_shown)
-    st.close()
+    scs = getattr(args, "scopes", None)
+    if scs:
+        resolved = scopes.resolve(os.getcwd(), scopes=scs)
+        parts = scopes.open_scopes(resolved)
+        rows = []
+        try:
+            for kind, st in parts:
+                for r in recall.recall(st, args.query, k=args.k, include_inactive=args.all,
+                                       record_shown=not args.no_shown):
+                    r = dict(r)
+                    r["domain"] = kind
+                    rows.append(r)
+        finally:
+            scopes.close_scopes(parts)
+        rows.sort(key=lambda r: -r["score"])
+        rows = rows[: args.k]
+    else:
+        st = _open(args)
+        rows = recall.recall(st, args.query, k=args.k, include_inactive=args.all,
+                             record_shown=not args.no_shown)
+        st.close()
     if args.json:
         _jout(rows)
         return 0
@@ -137,6 +176,7 @@ def cmd_use(args) -> int:
     print("✅ use #%s：%s %s（hits=%s rejected=%s）" % (
         r["id"], args.key, args.outcome, n.get("hits"), n.get("rejected")))
     graph.refresh(st)
+    trail.append(st.path, "use", key=args.key, outcome=args.outcome)
     st.close()
     return 0
 
@@ -188,6 +228,7 @@ def cmd_revise(args) -> int:
     r = revise.revise(st, args.key, note=args.note, new_claim=args.new_claim,
                       new_key=args.new_key)
     graph.refresh(st)
+    trail.append(st.path, "revise", key=args.key, new_key=r.get("new_key"))
     st.close()
     if r["new_key"]:
         print("✅ 修订：%s → 新版本 %s（旧版 stage=superseded）" % (r["key"], r["new_key"]))
@@ -216,6 +257,7 @@ def cmd_assert(args) -> int:
         elif args.assert_cmd == "judge":
             row = verify.judge_assertion(st, args.id, args.status, note=args.note)
             graph.refresh(st)
+            trail.append(st.path, "assert.judge", id=args.id, status=args.status)
             print("✅ 断言 #%s 判为 %s%s" % (
                 row["id"], row["status"], ("（回写节点 verdict）" if row.get("key") else "")))
     finally:
@@ -323,7 +365,21 @@ def cmd_audit(args) -> int:
             f = st.finding_set_status(args.fid, "waived")
             print("✅ 已豁免 finding %s（%s）" % (f["fid"], f["rule"]))
             return 0
-        r = audit.run(st, today=args.today, ttl_days=args.ttl_days)
+        extra = None
+        if getattr(args, "all_scopes", False):
+            extra = []
+            for it in scopes.resolve(os.getcwd(), scopes="all"):
+                if str(it["path"]) != str(st.path):
+                    try:
+                        extra.append((it["kind"], Store(it["path"], readonly=True)))
+                    except Exception:  # noqa: BLE001
+                        pass
+        r = audit.run(st, today=args.today, ttl_days=args.ttl_days, extra_stores=extra)
+        for _k, s2 in (extra or []):
+            try:
+                s2.close()
+            except Exception:  # noqa: BLE001
+                pass
         if args.json:
             _jout(r)
         else:
@@ -373,13 +429,186 @@ def cmd_bench(args) -> int:
     if args.out:
         bench.write_markdown(res, args.out)
         print("已写入 %s" % args.out)
+    # QM-08：把 recall@k（recall@3）缓存进 meta，`qmemory stat` 才有值可show
+    try:
+        st = _open(args)
+        st.meta_set("recall_at_k", res.get("recall_at_k"))
+        st.close()
+    except Exception:  # noqa: BLE001
+        pass
     return 0
 
 
 def cmd_gate(args) -> int:
+    cwd = getattr(args, "cwd", None)
+    harness = getattr(args, "harness", None)
+    scs = getattr(args, "scopes", None)
+    if cwd or harness or scs:
+        resolved = scopes.resolve(cwd or os.getcwd(), scopes=scs, harness=harness)
+        if not resolved:
+            return 0            # 没接入的项目（或没找到库）：静默，插件拿到空串就不注入
+        parts = scopes.open_scopes(resolved)
+        try:
+            txt = gate.turn_scoped(parts, args.query, k=getattr(args, "k", None))
+            _write_gate_last(resolved[0]["path"], args.query, txt,
+                             [r["kind"] for r in resolved])
+        finally:
+            scopes.close_scopes(parts)
+        print(txt)
+        return 0
     st = _open(args)
-    print(gate.turn(st, args.query, k=args.k))
+    txt = gate.turn(st, args.query, k=args.k)
+    _write_gate_last(st.path, args.query, txt, ["project"])
+    print(txt)
     st.close()
+    return 0
+
+
+def cmd_last(args) -> int:
+    """回合记忆栏：看上一轮 gate 注入了什么（.qmemory/gate_last.json）。"""
+    st = _open(args)
+    p = Path(str(st.path)).parent / "gate_last.json"
+    st.close()
+    if not p.exists():
+        print("（还没有 gate 记录）")
+        return 0
+    d = json.loads(p.read_text(encoding="utf-8"))
+    if args.json:
+        _jout(d)
+    else:
+        print("# %s  ｜ scope=%s ｜ %s 字" % (d.get("ts"), ",".join(d.get("scopes") or []),
+                                              d.get("chars")))
+        print(d.get("text") or "")
+    return 0
+
+
+def cmd_job(args) -> int:
+    """定时任务 / 派蜂（0.4）—— jobs 不进 nodes。"""
+    st = _open(args)
+    db = st.path
+    try:
+        if args.action == "add":
+            if not args.name or not args.when or not args.do:
+                raise ValueError("job add 需要：name --when \"daily 08:30\" --do verify")
+            j = jobs.add(db, args.name, args.when, args.do)
+            print("✅ job %s：%s ［%s］→ %s" % (j["id"], j["name"], j["when"], j["cmd"]))
+        elif args.action == "list":
+            js = jobs.list_jobs(db)
+            if not js:
+                print("（没有 job）")
+            for j in js:
+                print("%s  %s  %s  → %s  %s" % (
+                    j["id"], "on " if j.get("active", True) else "off", j["name"],
+                    j["cmd"], j.get("when")))
+        elif args.action == "tick":
+            r = jobs.tick(db, dry=args.dry)
+            ran = r.get("ran") or []
+            print("job tick：跑了 %d 个%s" % (len(ran), ("（跳过：%s）" % r["skipped"]) if r.get("skipped") else ""))
+            for x in ran:
+                print("  [%s] %s %s ms" % (x["status"], x["name"], x["ms"]))
+        elif args.action == "log":
+            rows = jobs.runs(db, jid=args.job, n=args.n)
+            if not rows:
+                print("（没有执行记录）")
+            for r in rows:
+                print("%s  [%s] %s  %sms  %s" % (
+                    r.get("ts"), r.get("status"), r.get("name"), r.get("ms"), r.get("detail") or ""))
+        elif args.action in ("pause", "resume"):
+            if not args.job:
+                raise ValueError("%s 需要 job id" % args.action)
+            row = jobs.set_active(db, args.job, args.action == "resume")
+            print("❌ 没有这个 job：%s" % args.job if row is None else
+                  "✅ job %s → %s" % (args.job, "resume" if args.action == "resume" else "pause"))
+        elif args.action == "fanout":
+            if not args.task:
+                raise ValueError("fanout 需要 --task \"...\"")
+            fx = jobs.fanout(db, args.task, targets=args.targets or 1,
+                             budget=args.budget or "")
+            print("✅ 派蜂请求已落盘：%s（targets=%d）" % (fx["file"], fx["targets"]))
+        elif args.action == "fanout-list":
+            for f in jobs.fanout_list(db):
+                print("%s  [%s] %s  targets=%s" % (f.get("id"), f.get("status"),
+                                                    f.get("task"), f.get("targets")))
+    finally:
+        st.close()
+    return 0
+
+
+def cmd_serve(args) -> int:
+    """（0.5）本地管理台：qmemory serve → http://127.0.0.1:8765/"""
+    from . import admin
+    return admin.serve(
+        db_path=config.resolve_db(getattr(args, "db", None)),
+        host=getattr(args, "host", None) or "127.0.0.1",
+        port=int(getattr(args, "port", 8765)),
+        readonly=bool(getattr(args, "read_only", False)),
+        token=getattr(args, "token", None),
+        cwd=getattr(args, "cwd", None) or os.getcwd(),
+        open_browser=bool(getattr(args, "open", False)),
+    )
+
+
+def cmd_domains(args) -> int:
+    """列出四层域：project（当前）/ shared / profile / harness。"""
+    home = config.home_dir()
+    print("home：%s" % home)
+    root = config.find_project_root(os.getcwd())
+    rows = []
+    if root is not None:
+        p = config.resolve_db(cwd=str(root))
+        rows.append(("project", p))
+    for kind in ("shared", "profile"):
+        p = home / ("%s.db" % kind)
+        if p.exists():
+            rows.append((kind, p))
+    hdir = home / "harness"
+    if hdir.is_dir():
+        for p in sorted(hdir.glob("*.db")):
+            rows.append(("harness:%s" % p.stem, p))
+    if not rows:
+        print("（还没有任何域：先 qmemory init）")
+        return 0
+    for kind, p in rows:
+        try:
+            st = Store(p, readonly=True)
+            c = st.counts()
+            st.close()
+            print("%-16s %s  节点 %d · 边 %d" % (kind, p, c["nodes"], c["edges"]))
+        except Exception as e:  # noqa: BLE001
+            print("%-16s %s  （打不开：%s）" % (kind, p, e))
+    return 0
+
+
+def cmd_migrate_scope(args) -> int:
+    """0.2 → 0.3：scope='default' 归一成 'project'；--move 把 shared/profile 行搬到用户级库。"""
+    st = _open(args)
+    n1 = 0
+    for n in st.node_list():
+        if (n.get("scope") or "default") == "default":
+            st.node_update(n["key"], scope="project")
+            n1 += 1
+    moved = {"shared": 0, "profile": 0}
+    if getattr(args, "move", False):
+        for n in list(st.node_list()):
+            sc = n.get("scope")
+            if sc not in moved:
+                continue
+            target = config.home_dir() / ("%s.db" % sc)
+            ts = Store(target)
+            ts.node_put(
+                n["key"], n["claim"], kind=n["kind"], title=n["title"], body=n["body"],
+                trigger=n["trigger"], tags=n["tags"], entities=n["entities"],
+                stage=n["stage"], as_of=n["as_of"], falsified_by=n["falsified_by"],
+                verdict=n["verdict"], scope=sc, supersedes=n["supersedes"],
+            )
+            ts.close()
+            st.conn.execute("DELETE FROM edges WHERE a=? OR b=?", (n["key"], n["key"]))
+            st.conn.execute("DELETE FROM nodes WHERE key=?", (n["key"],))
+            moved[sc] += 1
+        st.conn.commit()
+    st.close()
+    print("migrate-scope：default→project %d 条；搬到用户级库 shared %d / profile %d" % (
+        n1, moved["shared"], moved["profile"]))
     return 0
 
 
@@ -404,7 +633,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("init", parents=[common], help="初始化项目内记忆库")
+    sp = sub.add_parser("init", parents=[common], help="初始化项目内记忆库（写 .qmemory/scope.json）")
+    sp.add_argument("--domain", help="项目域 id（写进 .qmemory/scope.json）")
     sp.set_defaults(func=cmd_init)
 
     sp = sub.add_parser("add", parents=[common], help="写一条知识（必填 as_of + falsified_by）")
@@ -432,6 +662,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("-k", type=int, default=6)
     sp.add_argument("--all", action="store_true", help="含 superseded / retired")
     sp.add_argument("--no-shown", action="store_true")
+    sp.add_argument("--scopes", help="跨域检索：project,shared,profile,harness（或 all）")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_search)
 
@@ -512,6 +743,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--all", action="store_true", help="list 时含 fixed / waived")
     sp.add_argument("--ttl-days", type=int, default=score.DEFAULT_TTL_DAYS)
     sp.add_argument("--today")
+    sp.add_argument("--all-scopes", action="store_true", help="同时跑跨域同名 key 检查")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_audit)
 
@@ -538,11 +770,49 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("gate", parents=[common], help="（插件用）本轮「回想 + 规则」文本")
     sp.add_argument("query", nargs="?", default="")
-    sp.add_argument("-k", type=int, default=3)
+    sp.add_argument("-k", type=int, default=None)
+    sp.add_argument("--cwd", help="会话 cwd（按项目路由；不给则用当前目录）")
+    sp.add_argument("--harness", help="harness id（dsh/claude-code/…）")
+    sp.add_argument("--scopes", help="显式指定读哪些域（project,shared,profile,harness,all）")
     sp.set_defaults(func=cmd_gate)
 
     sp = sub.add_parser("brief", parents=[common], help="（插件用）会话首轮简报")
     sp.set_defaults(func=cmd_brief)
+
+    sp = sub.add_parser("domains", parents=[common], help="列出四层域：project / shared / profile / harness")
+    sp.set_defaults(func=cmd_domains)
+
+    sp = sub.add_parser("migrate-scope", parents=[common], help="0.2→0.3：scope='default' → 'project'")
+    sp.add_argument("--move", action="store_true", help="把 shared/profile 行搬到用户级库")
+    sp.set_defaults(func=cmd_migrate_scope)
+
+    sp = sub.add_parser("last", parents=[common], help="回合记忆栏：上一轮 gate 注入了什么")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_last)
+
+    sp = sub.add_parser("job", parents=[common], help="定时任务 / 派蜂（jobs 不进 nodes）")
+    sp.add_argument("action", nargs="?", default="list",
+                    choices=["add", "list", "tick", "log", "pause", "resume",
+                             "fanout", "fanout-list"])
+    sp.add_argument("name", nargs="?")
+    sp.add_argument("--when", help="daily 08:30 / weekly 1 09:00")
+    sp.add_argument("--do", dest="do", help="verify / refresh / bench / export / gate")
+    sp.add_argument("--job", help="job id（log / pause / resume）")
+    sp.add_argument("-n", type=int, default=20)
+    sp.add_argument("--dry", action="store_true")
+    sp.add_argument("--task", help="fanout 的任务")
+    sp.add_argument("--targets", type=int, default=1)
+    sp.add_argument("--budget", default="")
+    sp.set_defaults(func=cmd_job)
+
+    sp = sub.add_parser("serve", parents=[common], help="本地管理台（只绑 127.0.0.1 + token）")
+    sp.add_argument("--port", type=int, default=8765)
+    sp.add_argument("--host", default="127.0.0.1")
+    sp.add_argument("--read-only", action="store_true")
+    sp.add_argument("--token", default=None)
+    sp.add_argument("--cwd", default=None)
+    sp.add_argument("--open", action="store_true")
+    sp.set_defaults(func=cmd_serve)
 
     return p
 

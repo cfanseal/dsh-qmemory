@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 from typing import Any, Iterable
 
 from . import config
@@ -141,10 +142,19 @@ def _rows(rs: Iterable) -> list[dict]:
 
 
 class Store:
-    """一个项目一份 SQLite。用法：with Store(path) as st: ..."""
+    """一个项目一份 SQLite。用法：with Store(path) as st: ...
 
-    def __init__(self, path: str | Any = ":memory:"):
-        self.path = config.prepare(path)
+    readonly=True：用 `file:...?mode=ro` 只读连接，跳过 _init_schema / WAL PRAGMA（QM-43）。
+    """
+
+    def __init__(self, path: str | Any = ":memory:", *, readonly: bool = False):
+        self.readonly = bool(readonly)
+        self.path = str(path) if str(path) == ":memory:" else config.prepare(path)
+        if self.readonly and self.path != ":memory:":
+            uri = "file:%s?mode=ro" % Path(self.path).as_posix()
+            self.conn = sqlite3.connect(uri, uri=True)
+            self.conn.row_factory = sqlite3.Row
+            return
         self.conn = sqlite3.connect(self.path)
         self.conn.row_factory = sqlite3.Row
         try:
@@ -230,8 +240,8 @@ class Store:
             raise ValueError("stage 必须是 %s，收到 %r" % (STAGES, stage))
         if verdict is not None and verdict not in VERDICTS:
             raise ValueError("verdict 必须是 %s，收到 %r" % (VERDICTS, verdict))
-        if kind is not None and not str(kind).strip():
-            raise ValueError("kind 不能为空")
+        if kind is not None and kind not in KINDS:
+            raise ValueError("kind 必须是 %s，收到 %r" % (KINDS, kind))   # QM-14：KINDS 不再是死常量
 
         def _tag(v):
             if v is None:
@@ -283,7 +293,7 @@ class Store:
                     sets.append("%s=?" % col)
                     args.append(val)
             if escape is not None:
-                sets.append("escape_flag=?")
+                sets.append("escape_flag=MAX(escape_flag, ?)")   # QM-06：留痕只增不减
                 args.append(1 if escape else 0)
             sets.append("updated_at=?")
             args.append(now)
@@ -318,8 +328,9 @@ class Store:
             sql += " AND stage IN (%s)" % ",".join("?" * len(stages))
             args.extend(stages)
         if scope:
-            sql += " AND scope=?"
-            args.append(scope)
+            scopes = (scope,) if isinstance(scope, str) else tuple(scope)
+            sql += " AND scope IN (%s)" % ",".join("?" * len(scopes))
+            args.extend(scopes)
         sql += " ORDER BY key"
         return _rows(self.conn.execute(sql, args).fetchall())
 
@@ -344,6 +355,9 @@ class Store:
         a, b = str(a).strip(), str(b).strip()
         if a == b:
             raise ValueError("不允许自环边：%s" % a)
+        # QM-13：库层也要校验端点（CLI 侧本来就有）
+        if self.node_get(a) is None or self.node_get(b) is None:
+            raise ValueError("边的端点不存在：%s → %s" % (a, b))
         rel = (rel or "relates").strip()
         k4 = kind4 or graph.infer_kind4(rel)
         if k4 not in graph.KIND4_WEIGHT:
@@ -529,10 +543,12 @@ class Store:
         return self.cand_get(cid)  # type: ignore[return-value]
 
     # ── findings（审计发现）─────────────────────────────────
-    def finding_upsert(self, rule: str, detail: str, level: str = "warn") -> str:
+    def finding_upsert(self, rule: str, detail: str, level: str = "warn",
+                       subject: str | None = None) -> str:
+        """subject：稳定主体键（QM-18）。给了就用它算 fid，detail 变了也不换条。"""
         if level not in FINDING_LEVELS:
             raise ValueError("level 必须是 %s" % (FINDING_LEVELS,))
-        fid = sha1_short(rule + "|" + detail)
+        fid = sha1_short(rule + "|" + (subject if subject is not None else detail))
         now = now_iso()
         old = self.finding_get(fid)
         with self.conn:

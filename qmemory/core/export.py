@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from . import graph
-from .util import safe_filename
+from .util import safe_filename, sha1_short
 
 FRONT_FIELDS = (
     "key", "kind", "scope", "stage", "verdict", "as_of", "falsified_by",
@@ -61,7 +61,10 @@ def export_markdown(store, out_dir, *, today=None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     nodes = store.node_list()
     for n in nodes:
-        p = out / (safe_filename(n["key"]) + ".md")
+        # QM-05：文件名带 key 的短 hash → 单射，不同 key 不再撞同一 .md
+        if "private" in [x.strip() for x in (n.get("tags") or "").split(",")]:
+            continue     # private 标记的节点不出导出视图
+        p = out / (safe_filename(n["key"]) + "-" + sha1_short(n["key"], 6) + ".md")
         p.write_text(node_markdown(store, n), encoding="utf-8", newline="\n")
 
     # INDEX.md

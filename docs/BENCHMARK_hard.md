@@ -14,5 +14,5 @@
 复跑命令：
 
 ```bash
-qmemory bench --corpus bench/corpus.jsonl --golden bench/golden.jsonl
+qmemory bench --corpus bench/corpus.jsonl --golden bench/golden_hard.jsonl
 ```

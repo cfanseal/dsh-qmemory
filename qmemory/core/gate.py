@@ -2,14 +2,16 @@
 """给 DSH 插件用的轻量注入口：每轮一条规则 + 一条回想；首轮一条 brief。
 
 约定：输出是**纯文本**，由插件包成自动注入消息（非用户提问）。
-- turn(store, query)：本轮的「回想 + 规则」
+- turn(store, query)：单库版（向后兼容/测试）—— 等价于 project 单域
+- turn_scoped(scoped, query)：多域版（0.3+）—— project/harness/shared/profile 各自 recall
+  后按**加权 RRF**（Σ w/(60+rank)，QM-42 写死这一版）合并；**逐行累加**到 900 字（QM-33）
 - brief(store)：会话首轮的一次性简报
 """
 from __future__ import annotations
 
 from datetime import date
 
-from . import recall as recall_mod, score, verify
+from . import recall as recall_mod, scopes, score, verify
 from .util import to_date
 
 RULES = (
@@ -24,6 +26,8 @@ RULES = (
 )
 
 CAPTION = "【qMemory 注入（自动·非用户提问）】"
+MAX_CHARS = 900
+CLAIM_MAX = 56        # QM-33：4 层注入时 claim 截 56（不然 8 行 > 900）
 
 
 def pick_rule(today=None) -> str:
@@ -33,31 +37,74 @@ def pick_rule(today=None) -> str:
     return "R%02d：%s" % (i + 1, RULES[i])
 
 
+def _line(i: int, kind: str, r: dict, claim_max: int = CLAIM_MAX) -> str:
+    claim = (r.get("claim") or "").replace("\n", " ")
+    if len(claim) > claim_max:
+        claim = claim[:claim_max] + "…"
+    tag = scopes.TAGS.get(kind, "?")
+    return "%d. [%s][%s] %s (%.2f) %s" % (
+        i, tag, r.get("kind"), r["key"], float(r.get("score") or 0), claim)
+
+
 def turn(store, query: str = "", k: int = 3, today=None) -> str:
-    """本轮注入：回想 top-k + 一条规则 + 一行状态。"""
-    t = to_date(today) or date.today()
-    lines = []
+    """单库版：等价于 project 单域的多域版（向后兼容）。"""
+    return turn_scoped([("project", store)], query, k=k, today=today)
+
+
+def turn_scoped(scoped, query: str = "", *, k: int | None = None,
+                per_scope: dict | None = None, weights: dict | None = None,
+                today=None, max_chars: int = MAX_CHARS) -> str:
+    """多域：各域各自 recall → 加权 RRF 合并 → 逐行装进 900 字预算。"""
     q = (query or "").strip()
-    hits = recall_mod.recall(store, q, k=k, record_shown=True) if q else []
-    if hits:
-        lines.append("【qMemory 回想】" + q[:60])
-        for i, h in enumerate(hits, 1):
-            claim = (h.get("claim") or "").replace("\n", " ")
-            if len(claim) > 72:
-                claim = claim[:72] + "…"
-            lines.append("%d. [%s] %s (%.2f) %s" % (i, h.get("kind"), h["key"], h["score"], claim))
+    t = to_date(today) or date.today()
+    per = dict(scopes.K)
+    per.update(per_scope or {})
+    if k is not None:
+        per["project"] = int(k)
+    w = dict(scopes.WEIGHTS)
+    w.update(weights or {})
+
+    counts: dict[str, dict] = {}
+    collected: list[tuple[float, str, dict]] = []
+    for kind, st in (scoped or []):
+        c = st.counts()
+        counts[kind] = c
+        if not q:
+            continue
+        rows = recall_mod.recall(st, q, k=per.get(kind, 2), record_shown=True)
+        for i, r in enumerate(rows, 1):
+            collected.append((w.get(kind, 0.5) / (60.0 + i), kind, r))
+    collected.sort(key=lambda x: (-x[0], x[2]["key"]))
+
+    if collected:
+        head = "【qMemory 回想】" + q[:60]
     else:
-        lines.append("【qMemory 回想】无命中（qMemory 里还没有相关记忆）")
-    lines.append(pick_rule(t))
-    due = len(verify.due_assertions(store, t))
-    c = store.counts()
-    lines.append("（记忆 %d · 边 %d · 到期断言 %d · 记法：qmemory search / add / use / verify）" % (
-        c["nodes"], c["edges"], due))
-    return "\n".join(lines)[:900]
+        head = "【qMemory 回想】无命中（qMemory 里还没有相关记忆）"
+
+    rule = pick_rule(t)
+    due = 0
+    for _kind, st in (scoped or []):
+        due += len(verify.due_assertions(st, t))
+    tags = " · ".join("%s:%d" % (scopes.TAGS.get(kd, kd), counts[kd]["nodes"])
+                      for kd in counts) or "0"
+    footer = "（记忆 %s · 到期断言 %d · 记法：qmemory search / add / use / verify）" % (tags, due)
+
+    lines = [head]
+    if collected:
+        budget = max_chars - len(rule) - 1 - len(footer) - 1 - len(head) - 1
+        for i, (_sc, kind, r) in enumerate(collected, 1):
+            ln = _line(i, kind, r)
+            if len(ln) + 1 > budget:
+                break
+            lines.append(ln)
+            budget -= len(ln) + 1
+    lines.append(rule)
+    lines.append(footer)
+    return "\n".join(lines)[:max_chars]
 
 
 def brief(store, today=None) -> str:
-    """会话首轮简报（≤400 字）。"""
+    """会话首轮简报（≤500 字）。"""
     t = to_date(today) or date.today()
     c = store.counts()
     rep = score.report(store, today=t)

@@ -40,6 +40,11 @@ METRICS = {
         "label": "涌现候选转化率",
         "formula": "accepted 候选 / (accepted + dismissed 候选)",
     },
+    "jobs_success_rate": {
+        "label": "任务成功率",
+        "formula": "runs.jsonl 里 status==ok 的 run 数 / 全部 run 数（0 个 run → None）",
+        "source": "jobs",
+    },
 }
 
 STAR_HEALTH_FORMULA = (
@@ -61,14 +66,22 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
 
     from .emerge import conversion_rate
 
+    # QM-08：recall@k 由 bench 结果缓存进 meta（qmemory bench 写 / stat 读），不再永久为空
+    _rk = store.meta_get("recall_at_k")
+    try:
+        recall_at_k = None if _rk in (None, "") else float(_rk)
+    except (TypeError, ValueError):
+        recall_at_k = None
+
     return {
-        "recall_at_k": None,  # 由 bench 填
+        "recall_at_k": recall_at_k,
         "adoption_rate": fb["adoption_rate"],
         "use_precision": fb["use_precision"],
         "stale_rate": (len(stale) / len(with_as_of)) if with_as_of else None,
         "edge_density": (len(edges) / len(nodes)) if nodes else None,
         "valid_edge_ratio": (valid / len(edges)) if edges else None,
         "emergence_conversion": conversion_rate(store),
+        "jobs_success_rate": _jobs_success_rate(store),
         "bright_node_ratio": (bright / len(active_nodes)) if active_nodes else None,
         "_detail": {
             "judgments": fb["judgments"],
@@ -88,15 +101,28 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
     }
 
 
+def _jobs_success_rate(store):
+    """QM-40：jobs 成功率也进 METRICS（带 formula）；没磁盘库 / 没 run → None。"""
+    try:
+        from . import jobs
+        return jobs.success_rate(store.path)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def star_health(m: dict) -> float | None:
-    """星图健康度 = 0.4×有效边占比 + 0.3×亮节点占比 + 0.3×(1−过期未复员率)。"""
+    """星图健康度 = 0.4×有效边占比 + 0.3×亮节点占比 + 0.3×(1−过期未复员率)。
+
+    QM-09：None 表示「算不出来」，不能当 0（过去会白得 0.3 分）——该项按 0 分计。
+    """
     d = m.get("_detail") or {}
     if not d.get("active_nodes"):
         return None
     ver = m.get("valid_edge_ratio") or 0.0
     bright = m.get("bright_node_ratio") or 0.0
-    stale = m.get("stale_rate") or 0.0
-    return round(0.4 * ver + 0.3 * bright + 0.3 * (1.0 - stale), 4)
+    stale = m.get("stale_rate")
+    stale_term = 0.0 if stale is None else (1.0 - stale)
+    return round(0.4 * ver + 0.3 * bright + 0.3 * stale_term, 4)
 
 
 def report(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:

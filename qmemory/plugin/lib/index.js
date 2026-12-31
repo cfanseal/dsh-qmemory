@@ -6,6 +6,9 @@
 // 2) 每个会话首轮：跑 `python -m qmemory brief` 一次（幂等；落 .qmemory/brief_sent.json）
 // 3) 会话开关：该会话 cwd 向上最近的 AGENTS.md 里有 `<!-- qMemory:on -->` 才启用
 //    （qMemory 独立开关标记，项目侧只需要这一行，可用 QMEMORY_MARK 环境变量覆盖）
+//    —— cwd 拿不到 / 异常 → fail-closed（不注入；QM-12）
+//    —— gate 用 session cwd 作为子进程 cwd（按项目路由；QM-19）
+//    —— QMEMORY_HARNESS 透传（harness 域；QM-34）
 //
 // 日志：<项目根>/.qmemory/qmemory_plugin.log
 import { spawnSync } from "node:child_process";
@@ -14,7 +17,7 @@ import { join, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 
 export const name = "dsh-plugin-qMemory";
-export const version = "0.2.0";
+export const version = "0.5.0";
 export const inject = ["agents"];
 
 export const QMEMORY_MARK = process.env.QMEMORY_MARK || "<!-- qMemory:on -->";
@@ -37,14 +40,22 @@ function _log(s) {
   }
 }
 
+const EN_CACHE_MS = 5000;   // QM-29：缓存 60s → 5s（刚 init / 刚撤开关的项目别等太久）
+
+/** 纯函数：算这个 session 的路由（cwd + 是否启用）。导出给测试用。 */
+export function routeOf(session) {
+  const cwd = (session && session.header && session.header.cwd) || "";
+  return { cwd: cwd || "", enabled: cwd ? sessionEnabled(session) : false };
+}
+
 /** 这个会话该不该启用（看会话 cwd 向上最近的 AGENTS.md 是否带开关标记）。 */
 export function sessionEnabled(session, nowMs) {
   try {
     const cwd = (session && session.header && session.header.cwd) || "";
-    if (!cwd) return true;
+    if (!cwd) return false;                       // QM-12：fail-closed（原来 return true）
     const now = Number(nowMs || Date.now());
     const hit = _enCache.get(cwd);
-    if (hit && now - hit.t < 60000) return hit.ok;
+    if (hit && now - hit.t < EN_CACHE_MS) return hit.ok;
     let ok = false;
     let d = cwd;
     for (let i = 0; i < 5 && d; i++) {
@@ -64,19 +75,20 @@ export function sessionEnabled(session, nowMs) {
     _enCache.set(cwd, { t: now, ok });
     return ok;
   } catch (e) {
-    return true;
+    return false;                                // QM-12：异常也 fail-closed
   }
 }
 
-/** 跑 python -m qmemory ...（cwd = 项目根）。 */
-function _run(args, timeoutMs) {
+/** 跑 python -m qmemory ...（cwd = 会话 cwd → 按项目路由；QM-19）。 */
+function _run(args, timeoutMs, cwd) {
   try {
-    if (!ROOT || !existsSync(join(ROOT, ".qmemory"))) {
-      // 没初始化过项目记忆库 → 不跑，不打扰
-      return "";
-    }
+    const workdir = cwd || ROOT;
+    if (!workdir) return "";
+    const env = Object.assign({}, process.env);
+    if (process.env.QMEMORY_HARNESS) env.QMEMORY_HARNESS = process.env.QMEMORY_HARNESS;
     const r = spawnSync(PY, ["-X", "utf8", "-m", "qmemory", ...args], {
-      cwd: ROOT,
+      cwd: workdir,
+      env,
       encoding: "utf8",
       timeout: timeoutMs || 8000,
       windowsHide: true,
@@ -180,24 +192,27 @@ function markBrief(sid) {
 }
 
 /** 会话首轮 brief（每会话每天一次）。 */
-export function maybeBrief(sid, agent) {
+export function maybeBrief(sid, agent, cwd) {
   if (!CFG.brief) return false;
   const key = sid || "default";
   if (_briefSent.has(key) || briefAlready(key)) return false;
   _briefSent.add(key);
-  const txt = _run(["brief"], 8000);
+  const txt = _run(["brief"], 8000, cwd);
   if (!txt) return false;
   markBrief(key);
   return tryInject(txt, agent);
 }
 
-/** 每轮 gate：qmemory gate "<问题>" → 注入「回想 + 一条规则」。 */
-export function turnGate(q, agent) {
+/** 每轮 gate：qmemory gate "<问题>" --cwd <会话 cwd> → 注入「回想 + 一条规则」。 */
+export function turnGate(q, agent, cwd) {
   if (!CFG.gate || !q) return false;
   const now = Date.now();
   if (now - lastGateAt < GATE_EVERY_MS) return false;
   lastGateAt = now;
-  const txt = _run(["gate", q], 8000);
+  const args = ["gate", q];
+  if (cwd) args.push("--cwd", cwd);
+  if (process.env.QMEMORY_HARNESS) args.push("--harness", process.env.QMEMORY_HARNESS);
+  const txt = _run(args, 8000, cwd);
   if (!txt) return false;
   return tryInject(txt, agent);
 }
@@ -228,8 +243,9 @@ export function apply(ctx, config) {
       if (!q) return;
       const agent = getAgent(ctx, session);
       const sid = (session && (session.id || session.sessionId || session.key)) || "";
+      const cwd = (session && session.header && session.header.cwd) || "";
       maybeBrief(sid, agent);
-      turnGate(q, agent);
+      turnGate(q, agent, cwd);
     } catch (e) {
       _log(`event err ${e && e.message}`);
     }
