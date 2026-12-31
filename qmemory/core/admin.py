@@ -13,11 +13,16 @@ import hmac
 import json
 import os
 import secrets
+import signal
 import socket
+import subprocess
+import sys
 import threading
+import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from . import (__version__, audit, config, emerge, feedback, graph, recall, revise,
                score, trail, verify)
@@ -258,9 +263,91 @@ def make_server(db_path, host: str = "127.0.0.1", port: int = 0, *,
     return srv, token
 
 
+def _pidfile(db_path) -> Path:
+    return Path(str(db_path)).parent / "serve.pid"
+
+
+def _logfile(db_path) -> Path:
+    return Path(str(db_path)).parent / "serve.log"
+
+
+def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | None) -> int:
+    """真正脱离会话的后台进程（不挂 tool 的 background job；不占「运行中」）。
+
+    子进程 detached + 日志写 .qmemory/serve.log + pid 写 .qmemory/serve.pid；
+    停：qmemory serve --stop。
+    """
+    pf = _pidfile(db_path)
+    if pf.exists():
+        try:
+            old = json.loads(pf.read_text(encoding="utf-8"))
+            os.kill(int(old.get("pid", 0)), 0)
+            print("⚠ 已有一个 serve 在跑（pid=%s，%s）—— 先 `qmemory serve --stop`" % (
+                old.get("pid"), old.get("url")))
+            return 1
+        except (OSError, ValueError):
+            pass          # pid 已死 → 覆盖
+    real_port = _pick_port(host, int(port or 8765))
+    args = [sys.executable, "-X", "utf8", "-m", "qmemory", "serve",
+            "--port", str(real_port), "--host", host, "--db", str(db_path)]
+    if readonly:
+        args.append("--read-only")
+    if token:
+        args += ["--token", token]
+    log = open(_logfile(db_path), "a", encoding="utf-8")
+    try:
+        if os.name == "nt":
+            flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
+        else:
+            p = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, start_new_session=True)
+    finally:
+        log.close()
+    url = "http://%s:%d/" % ("127.0.0.1" if host in ("0.0.0.0", "::") else host, real_port)
+    time.sleep(0.5)
+    pf.write_text(json.dumps({"pid": p.pid, "port": real_port, "host": host,
+                              "url": url, "started": time.strftime("%Y-%m-%d %H:%M:%S")},
+                             ensure_ascii=False), encoding="utf-8")
+    print("✅ 管理台已 detach 启动（不占本会话）：%s  pid=%d" % (url, p.pid))
+    print("   token：%s" % _token_from(token))
+    print("   日志：%s ｜ 停止：qmemory serve --stop" % _logfile(db_path))
+    return 0
+
+
+def _detach_stop(db_path) -> int:
+    pf = _pidfile(db_path)
+    if not pf.exists():
+        print("没有 pid 文件（可能没在后台跑）")
+        return 0
+    try:
+        d = json.loads(pf.read_text(encoding="utf-8"))
+        pid = int(d.get("pid") or 0)
+    except (ValueError, OSError):
+        pid = 0
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            print("已停止 serve：pid=%d" % pid)
+        except OSError as e:
+            print("停止失败（可能已退出）：%s" % e)
+    try:
+        pf.unlink()
+    except OSError:
+        pass
+    return 0
+
+
 def serve(db_path, host: str = "127.0.0.1", port: int = 8765, *,
           readonly: bool = False, token: str | None = None,
-          cwd: str | None = None, open_browser: bool = False) -> int:
+          cwd: str | None = None, open_browser: bool = False,
+          detach: bool = False, stop: bool = False) -> int:
+    if stop:
+        return _detach_stop(db_path)
+    if detach:
+        return _detach_launch(db_path, host, port, readonly, token)
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("⚠ 绑定到非 loopback（%s）—— 请确认网络环境可信" % host)
     srv, tok = make_server(db_path, host, port, readonly=readonly, token=token)

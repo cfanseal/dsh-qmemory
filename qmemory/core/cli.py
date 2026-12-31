@@ -572,6 +572,8 @@ def cmd_serve(args) -> int:
         token=getattr(args, "token", None),
         cwd=getattr(args, "cwd", None) or os.getcwd(),
         open_browser=bool(getattr(args, "open", False)),
+        detach=bool(getattr(args, "detach", False)),
+        stop=bool(getattr(args, "stop", False)),
     )
 
 
@@ -844,6 +846,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--token", default=None)
     sp.add_argument("--cwd", default=None)
     sp.add_argument("--open", action="store_true")
+    sp.add_argument("--detach", action="store_true",
+                    help="后台 detached 启动（不挂会话/job；pid 落 .qmemory/serve.pid）")
+    sp.add_argument("--stop", action="store_true", help="停掉 --detach 起的那个 serve")
     sp.set_defaults(func=cmd_serve)
 
     return p
