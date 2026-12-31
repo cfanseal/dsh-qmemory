@@ -256,7 +256,7 @@ qMemory/
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
 ├── tests/                      # 112 个单元测试（14 个 test_*.py + _base.py + README，见 tests/README.md）
-├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK · 推广页 index.html
+├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
 ├── .github/workflows/          # CI：unittest + bench
