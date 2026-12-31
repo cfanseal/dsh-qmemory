@@ -45,7 +45,7 @@
 qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实现，plugin/ 放 DSH 插件
 ├── __init__.py             版本 + 公开 API re-export
 ├── __main__.py             python -m qmemory
-├── core/                   核心实现（32 个模块）
+├── core/                   核心实现（34 个模块）
 │   ├── store.py    SQLite v5：nodes / edges / uses / asserts / candidates / findings / reviews / impacts / sources / evidence / meta
 │   ├── graph.py    星图：亮度 · 边权 · 星等 · 星座 · star_map
 │   ├── recall.py   检索：词面(BM25 风格) + 边遍历 + 亮度 + 可选 embedding
@@ -64,6 +64,8 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 │   ├── embeddings.py 0.9.1 可插拔本地 embedding provider
 │   ├── views.py      0.9.3 Source / RRFStrategy / token budget
 │   ├── ingest.py     0.10 sources/evidence JSONL 批量摄取
+│   ├── sdk.py        0.11 公开 QMemory SDK
+│   ├── console_ui.py 0.11 深色星云管理台模板
 │   ├── emerge.py   涌现候选：tension / question / isolated
 │   ├── score.py    12 指标 + 星图健康度 + 公式（METRICS）
 │   ├── audit.py    审计台（13 规则，含 legacy-edge-direction）
@@ -72,7 +74,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 │   ├── gate.py     插件每轮注入：多域加权 RRF + 逐行 900 字；brief
 │   ├── scopes.py   0.3 多域：profile / shared / project / harness
 │   ├── jobs.py     0.4 jobs / fanout（不进 nodes）
-│   ├── admin.py    0.5 qmemory serve 本地管理台
+│   ├── admin.py    0.5/0.11 qmemory serve：空间切换 / 节点全貌 / 写入 API
 │   ├── trail.py    audit.log（sha 链）
 │   ├── bench.py    benchmark：recall@k / MRR
 │   ├── cli.py      命令行（ROOT 向上三级 = 项目根）
@@ -146,7 +148,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.2** | 独立会话开关 `<!-- qMemory:on -->` · 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移） | ✅ 已落地 |
 | **0.3** | 多域（profile/shared/project + harness）· 按项目路由 `gate --cwd` · 审计 52 条缺陷修复（相关度下限、edge 不掩种子、rel 0.7…） | ✅ 已落地 |
 | **0.4** | harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon）· `fanout` | ✅ 已落地 |
-| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 238 个单测 | ✅ 已落地 |
+| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 246 个单测 | ✅ 已落地 |
 | **0.6.0** | 可证伪判断台账：schema v3 / review 状态机 / impact 传播 / review queue / report / 9 个 DSH tools / 审批 / 记忆条 | ✅ 已落地 |
 | **0.7.0** | schema v4 归档字段 · 置信度校准/Brier · archive/restore/soft-delete · 完整判断台账页 · ruff/mypy/wheel/CI | ✅ 已落地 |
 | **0.8.0** | MCP stdio 服务（默认只读）· 可移植 bundle（SHA-256）· 平台接口起步 | ✅ 已落地 |
@@ -158,7 +160,8 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.9.5** | DSH 人类命令 `/qmemory queue|report|ledger`；Host `commands` 服务注册、异步子进程 | ✅ 已落地 |
 | **0.10.0** | 投研/学习证据层：schema v5 `sources`/`evidence`、CLI、JSONL 摄取、report/get/bundle 接入 | ✅ 已落地 |
 | **0.10.1** | R12 修复：reopen 无 assert 重置 false 断言；delete 落库带 `deleted:` 标记；source/evidence 自然键部分 upsert；export/import 保留证据层 | ✅ 已落地 |
-| 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · CRDT/冲突合并 | 待做 |
+| **0.11.0** | 单机多项目：项目注册表、显式共享（带来源/证据）、公开 QMemory SDK、深色星云管理台、DB-only 迁移 | ✅ 已落地 |
+| 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · 完整本机页面 | 待做 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。
 
@@ -239,3 +242,13 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 - report / ledger UI / `get --full` / MCP get 展示来源与证据；bundle 包含两表；
 - 0.10.1：source / evidence 自然键 + 可变字段部分 upsert；export 节点 md 增加 `## 证据`，并写 `sources.jsonl` / `evidence.jsonl`，import 映射旧 source id 恢复两表（QM-78/QM-79）；
 - **不自动改 verdict，不自动生成 lead**；documents/chunks/embeddings、lead engine、outcome/post-mortem 留到下一阶段。
+
+## 16. 0.11 单机多项目与可视化
+
+完整设计见 [`DESIGN_0.11.md`](DESIGN_0.11.md)，公开 API 见 [`API.md`](API.md)。
+
+- 不再投入多机同步；历史 sync 命令保留兼容，不作为主线。
+- `~/.qmemory/projects.db` 项目索引；项目仍各自独立 SQLite；`promote` 才显式复制到 shared/profile，并带来源/证据。
+- `qmemory serve` 的新管理台直接读 DB：空间切换、星图、节点抽屉、复核、来源证据、项目共享、系统/API。
+- `from qmemory import QMemory`：默认项目隔离，显式 `scopes` 跨域，`export_bundle` / `import_bundle` 做 DB-only 迁移。
+- Markdown `export/import` 保留兼容；0.11 的管理/迁移主路径不再依赖它。

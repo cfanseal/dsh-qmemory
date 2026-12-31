@@ -8,11 +8,11 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **238 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
+| 单元测试 | **246 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
-| 数据位置 | 项目内 `.qmemory/qMemory.db`（不跨项目、不上云） |
+| 数据位置 | 项目内 `.qmemory/qMemory.db`；共享层在本机 `~/.qmemory/`（不上云） |
 
 > benchmark 是**自带的小型回归基准**（脚本 + 数据集都在仓库里，可复跑），不是第三方评测；
 > 见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md) 与 `bench/README.md`。
@@ -33,7 +33,7 @@
 | | 做 | 不做 |
 |---|---|---|
 | 范围 | 本地优先（SQLite + 文件快照）、DSH 插件 | ❌ 云托管、多 Provider 抽象 |
-| 记忆范围 | 按 workspace / 项目一份 DB | ❌ global 跨项目记忆、多机同步 |
+| 记忆范围 | 按项目一份 DB；本机 shared/profile 显式共享 | ❌ 云端全局记忆、多机同步 |
 | 用途 | 专注项目内记忆：投研 / 学习 / 创意 | ❌ 通用 agent 记忆大杂烩 |
 
 ---
@@ -59,7 +59,7 @@ qmemory use inv.pb --outcome accepted                    # 采用 → hits+1
 qmemory review-queue                                      # 到期断言 / stale 节点 / open impacts
 qmemory review inv.pb --decision supported --evidence "…"
 qmemory stat                                             # 量化总览（每指标带口径）
-qmemory export --dir memory                              # 导出可观察的 memory/ 目录
+qmemory serve --open                                     # 打开可视化记忆管理台（DB 直读）
 qmemory ui -o ui/index.html                              # 单文件静态星图
 qmemory bench                                            # 跑 benchmark
 ```
@@ -69,6 +69,34 @@ qmemory bench                                            # 跑 benchmark
 ```bash
 python examples/quickstart.py
 ```
+
+### 0.11：单机、DB only、直接管理
+
+```bash
+qmemory init                     # 建项目库并登记到本机项目索引
+qmemory projects                 # 本机项目列表
+qmemory projects add ../another  # 只登记路径，不复制记忆
+qmemory serve --open             # 总览 / 星图 / 记忆库 / 复核 / 来源证据 / 项目共享
+qmemory promote inv.pb --to shared   # 显式共享；带来源与证据
+```
+
+```python
+from qmemory import QMemory
+
+with QMemory() as mem:          # 默认只读当前项目，不串库
+    mem.add("毛利率将回升", key="thesis.gm", as_of="2026-12-20",
+            falsified_by="连续两季下滑")
+    mem.search("毛利率", k=5)
+    mem.get("thesis.gm")
+    mem.search("估值", scopes=("project", "shared"))   # 跨域必须显式
+    mem.export_bundle("qmemory.bundle.json")          # DB-only 迁移
+```
+
+- 新的管理台是深色星云主题：星图、节点全貌、来源证据、复核、项目切换与共享都在网页里完成。
+- **DB 唯一真源**：管理台、SDK、迁移都不依赖 Markdown；`export --dir memory` 仅是兼容视图。
+- **项目隔离**：每个项目独立 SQLite；`shared` / `profile` 是本机显式共享层，`promote` 复制而不是移动。
+
+![qMemory 0.11 管理台总览](docs/screenshots/console-dashboard-0.11.png)
 
 ---
 
@@ -180,9 +208,10 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 | `evidence` | 证据绑定（0.10） | fp UNIQUE（node/source/stance/quote 自然键）/ node_key / source_id / stance(supports\|contradicts\|context) / quote / locator / weight / note |
 | `meta` | 元信息 | schema_version / created_at |
 
-**知识库纯 DB**：`memory/` 目录是 `qmemory export` 出来的观察视图（每节点一个 `.md` + `INDEX.md` + `_star_map.json`，
+**知识库纯 DB**：`memory/` 目录是 `qmemory export` 出来的兼容观察视图（每节点一个 `.md` + `INDEX.md` + `_star_map.json`，
 0.10.1 起另含 `sources.jsonl` / `evidence.jsonl` sidecar；节点 md 有 `## 证据` 段），
 可用 `qmemory import` 回灌（只回灌知识字段与来源/证据，不回灌 hits/shown 这类运行账）。
+0.11 的单机管理请直接用 `qmemory serve`；迁移用 `qmemory bundle`，不需要 Markdown。
 
 ---
 
@@ -190,6 +219,9 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 
 ```
 qmemory init                                          初始化项目记忆库
+qmemory projects [list|add PATH]                       本机项目索引（只登记，不复制）
+qmemory promote <key> --to shared|profile              显式共享节点 + 来源/证据
+qmemory serve --open                                   可视化记忆管理台（DB 直读）
 qmemory add "claim" --trigger "…" --as-of … --falsified-by "…"
 qmemory get <key> [--json]
 qmemory get <key> --full --json                       节点 + 边/断言/复核/影响
@@ -222,13 +254,13 @@ qmemory refresh                                       重算亮度/边权/星等
 qmemory emerge [scan] ｜ emerge accept <id> ｜ emerge dismiss <id>
 qmemory stat [--json]                                 量化总览（每指标带口径）
 qmemory audit [run|list|waive <fid>]                  审计台
-qmemory export --dir memory ｜ import --dir memory     含 sources/evidence sidecar（0.10.1）
+qmemory export --dir memory ｜ import --dir memory     兼容：Markdown 视图（管理/迁移请用 serve/bundle）
 qmemory ui -o ui/index.html                           静态星图
 qmemory ledger -o ledger/index.html                   完整判断台账页（离线 HTML）
 qmemory mcp [--allow-write]                           MCP stdio 服务（默认只读）
 qmemory bundle export --out qmemory-bundle.json       可移植备份/迁移（JSON + SHA-256）
 qmemory bundle import --in qmemory-bundle.json [--merge]
-qmemory sync serve [--host 127.0.0.1] [--port 8790] [--token …]
+qmemory sync serve [--host 127.0.0.1] [--port 8790] [--token …]   # 历史/实验，0.11 不做多机
 qmemory trail verify [--json] ｜ trail tail [-n 20]
 qmemory sync push https://host --name proj --token …  ｜ sync pull … [--merge] ｜ sync status …
 qmemory bench [--golden …] [--out docs/BENCHMARK.md]
@@ -239,11 +271,12 @@ qmemory last [--json]                                  回合记忆栏：上一�
 qmemory job add "巡检" --when "daily 08:30" --do verify 定时任务（0.4；session/event 触发，无 daemon）
 qmemory job list | tick [--dry] | log [--job ID] | pause <id> | resume <id>
 qmemory job fanout "<任务>" --targets 3                派蜂请求落盘 .qmemory/jobs/fanout/
-qmemory serve [--port 8765] [--read-only]              本地管理台（0.5；仅 127.0.0.1 + token；/ledger）
+qmemory serve [--port 8765] [--read-only]              本地管理台（0.11 深色星云管理台；仅 127.0.0.1 + token）
 ```
 
 **多域（0.3）**：`profile`（`~/.qmemory/profile.db`，个人）· `shared`（`~/.qmemory/shared.db`，团队）·
 `project`（`<repo>/.qmemory/qMemory.db`）· `harness`（`~/.qmemory/harness/<id>.db`，由 `QMEMORY_HARNESS` 显式给才读）。
+**本机项目索引（0.11）**：`~/.qmemory/projects.db` 只记项目路径/标题；`qmemory projects` 查看，`qmemory serve` 可在空间下拉里切换。
 gate 各域各自 recall → 加权 RRF（`Σ w/(60+rank)`，w=project 1.0 / harness 0.9 / shared 0.6 / profile 0.4）→ 逐行装进 900 字。
 `<repo>/.qmemory/scope.json` 可关层；`QMEMORY_HOME` 可换用户级目录。
 
@@ -275,7 +308,7 @@ python qmemory/plugin/install.py --profile desktop
 python qmemory/plugin/install.py --disable / --enable / --uninstall
 ```
 
-### MCP、可移植备份与最小同步（0.8/0.9）
+### MCP、可移植备份与历史同步（0.8/0.9）
 
 - `qmemory mcp`：在 stdio 上提供 MCP JSON-RPC（`initialize` / `tools/list` / `tools/call` / `ping`）。
   默认只读；写工具（add/review/revise/use）只有加 `--allow-write` 才被发现并执行。适合接到任意 MCP 客户端。
@@ -283,7 +316,7 @@ python qmemory/plugin/install.py --disable / --enable / --uninstall
 `--merge` 才覆盖合并。bundle 用 SHA-256 校验完整性，**不加密**；在线多机同步仍不在当前版本。
   0.10.1 起 `export --dir memory` / `import --dir memory` 也会带 `sources.jsonl` / `evidence.jsonl`；
   bundle 仍是最完整的全表备份/迁移方式。
-- `qmemory sync serve` + `push/pull/status`：0.9 的最小在线同步。默认只绑 127.0.0.1，必须 Bearer token；
+- `qmemory sync serve` + `push/pull/status`：0.9 的最小在线同步，**0.11 不再作为主线投入**（保留历史/实验兼容）。默认只绑 127.0.0.1，必须 Bearer token；
   传输 bundle、SHA-256 校验、pull 到非空库需 `--merge`。0.9.2 起可选 TLS：`serve --tls-cert/--tls-key`，
   客户端用 `--cafile` 验证（或显式 `--insecure` 仅用于测试）。0.9.4 起 push 带乐观并发控制：
   远端 hash 变了会拒绝；确需覆盖用 `--force`。它**仍不是 CRDT**。
@@ -315,7 +348,7 @@ qMemory/
 ├── qmemory/                    # Python 包（0 依赖）
 │   ├── __init__.py             # 版本 + 公开 API re-export
 │   ├── __main__.py             # python -m qmemory
-│   ├── core/                   # ① 核心实现（32 个模块，六层：存储→星图→回路→量化→观察→入口）
+│   ├── core/                   # ① 核心实现（34 个模块，六层：存储→星图→回路→量化→观察→入口）
 │   │   ├── store.py            # SQLite 十一张表（含 meta；schema v5；事务/迁移/readonly 检查）
 │   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
 │   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding（相关度下限 / scope 过滤）
@@ -337,12 +370,14 @@ qMemory/
 │   │   ├── emerge.py           # 涌现候选 scan / accept（有动作）/ dismiss
 │   │   ├── score.py            # 12 指标 + 健康度 + 公式
 │   │   ├── audit.py            # 审计台（13 条规则，含 legacy-edge-direction）
-│   │   ├── export.py           # memory/ 导出 + 回灌（文件名带 key 短 hash；0.10.1 含证据段/JSONL sidecar）
+│   │   ├── export.py           # 兼容：memory/ Markdown 视图（含证据段/JSONL sidecar）
 │   │   ├── ui.py               # 单文件静态星图
 │   │   ├── gate.py             # 插件每轮注入（多域加权 RRF）/ brief
-│   │   ├── scopes.py           # 0.3 多域：profile / shared / project / harness
+│   │   ├── scopes.py           # 0.3 多域 + 0.11 项目注册表 / 显式共享（带证据）
 │   │   ├── jobs.py             # 0.4 jobs / fanout（不进 nodes）
-│   │   ├── admin.py            # 0.5 qmemory serve 管理台
+│   │   ├── admin.py            # 0.5 qmemory serve：本机 API + 空间切换
+│   │   ├── console_ui.py       # 0.11 深色星云管理台模板
+│   │   ├── sdk.py              # 0.11 公开 QMemory SDK
 │   │   ├── trail.py            # 独立审计台账 audit.log（sha 链）
 │   │   ├── bench.py            # benchmark
 │   │   ├── cli.py              # qmemory 命令行
@@ -353,7 +388,7 @@ qMemory/
 │       ├── lib/{index.js,runner.js,tools.js}
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 238 个单元测试（29 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 246 个单元测试（30 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -387,16 +422,17 @@ qMemory/
 - **0.9.4**：同步 push 的乐观并发控制（`If-Match`/`If-None-Match`，冲突 409，`--force` 显式覆盖）；同步游标不进 bundle
 - **0.9.5**：DSH 原生 `/qmemory` 会话命令（queue/report/ledger），Client/CLI 之外的第三种入口
 - **0.10.0**：schema v5 投研/学习证据层 —— `sources` / `evidence`、`source/evidence` CLI、`ingest` JSONL 批量摄取、report/get/bundle 接入
-- **0.10.1（当前）**：R12 修复 —— reopen 不带 assert 时重置该节点 false 断言；delete 的 `archive_reason` 带 `deleted:` 标记；source/evidence 改自然键并部分 upsert；export/import 保留证据层（md 证据段 + JSONL sidecar）
-- **1.0（计划）**：星等/衰减时间轴回放、`qmemory diff` 快照对比、完整 DSH 台账页、CRDT/冲突合并
+- **0.10.1**：R12 修复 —— reopen 不带 assert 时重置该节点 false 断言；delete 的 `archive_reason` 带 `deleted:` 标记；source/evidence 改自然键并部分 upsert；export/import 保留证据层（md 证据段 + JSONL sidecar）
+- **0.11.0（当前）**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
+- **1.0（计划）**：文档/块/向量仓库、lead engine、结果/复盘闭环、完整本机页面、星等/衰减时间轴回放
 
 ---
 
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 238 passed
-python -m unittest discover -s tests      # 同样 238 个（标准库，无第三方依赖）
+python -m pytest -q                       # 246 passed
+python -m unittest discover -s tests      # 同样 246 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 
@@ -407,6 +443,8 @@ CI：`.github/workflows/ci.yml`（Python 3.11 / 3.12 上跑 unittest + bench）�
 R12 修复记录：见 [`docs/AUDIT_RESPONSE_R12.md`](docs/AUDIT_RESPONSE_R12.md)（QM-76/77/78/79 逐条关闭与复跑结果）。
 
 投研/学习证据层：见 [`docs/DESIGN_0.10.md`](docs/DESIGN_0.10.md)。
+
+0.11 单机多项目与可视化：见 [`docs/DESIGN_0.11.md`](docs/DESIGN_0.11.md)；公开 SDK/API：见 [`docs/API.md`](docs/API.md)。
 
 ## License
 

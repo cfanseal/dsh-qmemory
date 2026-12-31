@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from qmemory.core import admin, graph  # noqa: E402
+from qmemory.core import admin, graph, scopes  # noqa: E402
 from qmemory.core.store import Store  # noqa: E402
 
 
@@ -180,6 +180,132 @@ class TestAdmin(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("判断台账", body)
         self.assertIn("k.pb", body)
+
+    def test_new_console_read_surfaces(self):
+        with Store(self.db) as st:
+            sid, _ = st.source_add(
+                title="2025 年报", kind="filing", grade="A", content="年报正文")
+            st.evidence_add("k.pb", sid, stance="supports", quote="PB 处于低位",
+                            locator="p.12", weight=0.8)
+        code, body = _req(self.base + "/api/node?key=k.pb")
+        self.assertEqual(code, 200)
+        d = json.loads(body)
+        self.assertEqual(d["evidence"][0]["quote"], "PB 处于低位")
+        self.assertEqual(d["sources"][0]["title"], "2025 年报")
+        self.assertIn("asserts", d)
+        self.assertIn("reviews", d)
+        code, body = _req(self.base + "/api/nodes?q=PB")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)[0]["key"], "k.pb")
+        code, body = _req(self.base + "/api/sources")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)[0]["title"], "2025 年报")
+        code, body = _req(self.base + "/api/evidence?node=k.pb")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(json.loads(body)), 1)
+        code, body = _req(self.base + "/api/spaces")
+        self.assertEqual(code, 200)
+        spaces = json.loads(body)
+        self.assertTrue(any(s["kind"] == "project" for s in spaces))
+        self.assertTrue(any(s["counts"] and s["counts"]["nodes"] == 1 for s in spaces))
+        code, body = _req(self.base + "/api/review-queue")
+        self.assertEqual(code, 200)
+        self.assertIn("counts", json.loads(body))
+        code, body = _req(self.base + "/")
+        self.assertIn("记忆星云", body)
+        self.assertIn("项目与", body)
+
+    def test_console_management_writes(self):
+        h = {"X-QMemory-Token": "t-secret"}
+        code, body = _req(self.base + "/api/review", method="POST",
+                          data={"key": "k.pb", "decision": "falsified",
+                                "evidence": "估值数据反转"},
+                          headers=h)
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["ok"])
+        with Store(self.db, readonly=True) as st:
+            self.assertEqual(st.node_get("k.pb")["verdict"], "falsified")
+        code, body = _req(self.base + "/api/source/add", method="POST",
+                          data={"title": "公告", "kind": "filing", "grade": "A",
+                                "url": "https://example.com/a", "content": "正文"},
+                          headers=h)
+        self.assertEqual(code, 200)
+        sid = json.loads(body)["id"]
+        code, body = _req(self.base + "/api/evidence/add", method="POST",
+                          data={"node": "k.pb", "source": sid, "quote": "引用句",
+                                "locator": "p.2", "weight": 0.6},
+                          headers=h)
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["created"])
+        code, body = _req(self.base + "/api/archive", method="POST",
+                          data={"key": "k.pb", "reason": "过时"},
+                          headers=h)
+        self.assertEqual(code, 200)
+        with Store(self.db, readonly=True) as st:
+            self.assertEqual(st.node_get("k.pb")["stage"], "retired")
+        code, body = _req(self.base + "/api/restore", method="POST",
+                          data={"key": "k.pb"}, headers=h)
+        self.assertEqual(code, 200)
+
+    def test_console_promote_with_evidence(self):
+        with Store(self.db) as st:
+            sid, _ = st.source_add(title="共享来源", kind="note", content="正文")
+            st.evidence_add("k.pb", sid, quote="共享引用", locator="p.3")
+        home = Path(self.tmp.name) / "home"
+        home.mkdir()
+        old = os.environ.get("QMEMORY_HOME")
+        os.environ["QMEMORY_HOME"] = str(home)
+        try:
+            code, body = _req(self.base + "/api/promote", method="POST",
+                              data={"key": "k.pb", "to": "shared"},
+                              headers={"X-QMemory-Token": "t-secret"})
+            self.assertEqual(code, 200)
+            r = json.loads(body)
+            self.assertTrue(r["ok"])
+            self.assertGreaterEqual(r["evidence"], 1)
+            with Store(home / "shared.db", readonly=True) as st:
+                self.assertEqual(st.node_get("k.pb")["scope"], "shared")
+                self.assertEqual(len(st.evidence_list(node_key="k.pb")), 1)
+        finally:
+            if old is None:
+                os.environ.pop("QMEMORY_HOME", None)
+            else:
+                os.environ["QMEMORY_HOME"] = old
+
+    def test_project_registry_and_switch_isolation(self):
+        home = Path(self.tmp.name) / "home"
+        home.mkdir()
+        old = os.environ.get("QMEMORY_HOME")
+        os.environ["QMEMORY_HOME"] = str(home)
+        try:
+            other = Path(self.tmp.name) / "other"
+            other.mkdir()
+            scopes.init_project(other, domain="other")
+            odb = other / ".qmemory" / "qMemory.db"
+            with Store(odb) as st:
+                st.node_put("other.only", "otheronly", as_of="2026-12-20",
+                            falsified_by="x")
+            code, body = _req(self.base + "/api/projects/add", method="POST",
+                              data={"path": str(other), "title": "Other"},
+                              headers={"X-QMemory-Token": "t-secret"})
+            self.assertEqual(code, 200)
+            pid = json.loads(body)["project"]["pid"]
+            code, body = _req(self.base + "/api/spaces")
+            self.assertEqual(code, 200)
+            self.assertTrue(any(s["project"] == pid for s in json.loads(body)))
+            # 默认当前项目仍只有 k.pb，切换后的项目只看到 other.only。
+            code, body = _req(self.base + "/api/nodes?project=" + pid)
+            self.assertEqual(code, 200)
+            self.assertEqual([n["key"] for n in json.loads(body)], ["other.only"])
+            code, body = _req(self.base + "/api/nodes")
+            self.assertEqual([n["key"] for n in json.loads(body)], ["k.pb"])
+            code, body = _req(self.base + "/api/nodes?project=nope")
+            self.assertEqual(code, 404)
+        finally:
+            if old is None:
+                os.environ.pop("QMEMORY_HOME", None)
+            else:
+                os.environ["QMEMORY_HOME"] = old
 
 
 class TestAdminSchemaUpgrade(unittest.TestCase):

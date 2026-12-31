@@ -5,10 +5,10 @@
 星图：graph
 回路：recall / feedback / revise / verify / emerge
 量化：score / audit / bench
-观察：export / ui / gate
-入口：cli
+观察/接口：export / ui / gate / admin / console_ui
+公开入口：cli / sdk
 
 依赖方向只允许「上层 → 下层」（见 docs/STRUCTURE.md）。
 """
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"

@@ -19,7 +19,7 @@ CORE_MODULES = {
     "export.py", "ui.py", "gate.py", "bench.py", "cli.py",
     "scopes.py", "jobs.py", "admin.py", "trail.py", "review.py", "impact.py",
     "report.py", "calibration.py", "archive.py", "ledger_ui.py", "mcp.py", "bundle.py",
-    "sync.py", "embeddings.py", "views.py", "ingest.py",
+    "sync.py", "embeddings.py", "views.py", "ingest.py", "sdk.py", "console_ui.py",
 }
 PLUGIN_FILES = {"cordis.patch.yml", "package.json", "install.py", "lib/index.js"}
 
@@ -102,7 +102,8 @@ class TestRepoLayout(unittest.TestCase):
     def test_docs_present(self):
         for f in ("DESIGN.md", "METRICS.md", "COMPARISON.md", "STRUCTURE.md",
                   "BENCHMARK.md", "BENCHMARK_hard.md",
-                  "DESIGN_SCOPES.md", "DESIGN_SCOPES_PLUS.md", "DESIGN_ADMIN_UI.md"):
+                  "DESIGN_SCOPES.md", "DESIGN_SCOPES_PLUS.md", "DESIGN_ADMIN_UI.md",
+                  "API.md"):
             self.assertTrue(Path(ROOT, "docs", f).is_file(), "缺少文档：%s" % f)
 
     def test_runtime_dirs_gitignored(self):

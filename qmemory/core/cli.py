@@ -83,6 +83,10 @@ def cmd_init(args) -> int:
     if not getattr(args, "db", None):
         sj = scopes.init_project(os.getcwd(), domain=getattr(args, "domain", None))
         print("✅ 项目域：id=%s（%s）" % (sj.get("id"), os.path.join(os.getcwd(), ".qmemory")))
+        try:
+            scopes.register_project(os.getcwd(), domain=sj.get("id"), title=sj.get("title"))
+        except Exception as e:  # noqa: BLE001
+            print("⚠ 项目注册表未写入：%s" % e)
     st = _open(args)
     _ensure_scope_kind(st, "project")
     c = st.counts()
@@ -555,27 +559,36 @@ def cmd_bench(args) -> int:
 def cmd_promote(args) -> int:
     """提升到用户级域（shared / profile），origin 记来源（QM-24）。"""
     st = _open(args)
-    n = st.node_get(args.key)
-    st.close()
-    if n is None:
-        raise KeyError("节点不存在：%s" % args.key)
-    to = args.to
-    root = config.find_project_root(os.getcwd())
-    sj = scopes.read_scope_json(root) if root else {}
-    dom = (sj.get("id") if isinstance(sj, dict) else None) or "project"
-    origin = "project:%s:%s" % (dom, args.key)
-    target = config.home_dir() / ("%s.db" % to)
-    ts = Store(target)
     try:
-        ts.node_put(
-            n["key"], n["claim"], kind=n["kind"], title=n["title"], body=n["body"],
-            trigger=n["trigger"], tags=n["tags"], entities=n["entities"],
-            stage="active", as_of=n["as_of"], falsified_by=n["falsified_by"],
-            verdict=n["verdict"], scope=to, origin=origin,
-        )
+        r = scopes.promote(st, args.key, args.to)
     finally:
-        ts.close()
-    print("✅ promote %s → %s 域：%s（origin=%s）" % (args.key, to, target, origin))
+        st.close()
+    print("✅ promote %s → %s 域：%s（origin=%s；来源 %d / 证据 %d）" % (
+        args.key, args.to, r["target"], r["origin"], r["sources"], r["evidence"]))
+    return 0
+
+
+def cmd_projects(args) -> int:
+    action = getattr(args, "project_cmd", None) or "list"
+    if action == "add":
+        if not getattr(args, "path", None):
+            raise ValueError("projects add 需要项目目录")
+        r = scopes.register_project(args.path, title=getattr(args, "title", None))
+        if getattr(args, "json", False):
+            _json_ok(r)
+        else:
+            print("✅ 已注册项目：%s（%s）" % (r["title"], r["root"]))
+        return 0
+    rows = scopes.list_projects()
+    if getattr(args, "json", False):
+        _json_ok(rows)
+    else:
+        if not rows:
+            print("（还没有注册项目；在项目里运行 qmemory init）")
+        for r in rows:
+            print("%s  %s  %s  %s" % (
+                r["pid"], r["domain_id"], r["title"],
+                r["db_path"] if r["exists"] else "（库不存在）"))
     return 0
 
 
@@ -695,6 +708,13 @@ def cmd_job(args) -> int:
 def cmd_serve(args) -> int:
     """（0.5）本地管理台：qmemory serve → http://127.0.0.1:8765/"""
     from . import admin
+    if not getattr(args, "db", None):
+        try:
+            root = config.find_project_root(getattr(args, "cwd", None) or os.getcwd())
+            if root is not None:
+                scopes.register_project(root)
+        except Exception:  # noqa: BLE001
+            pass
     scope_list = None
     if getattr(args, "scopes", None):
         scope_list = scopes.resolve(getattr(args, "cwd", None) or os.getcwd(),
@@ -1303,12 +1323,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_audit)
 
-    sp = sub.add_parser("export", parents=[common], help="导出 memory/ 观察目录")
+    sp = sub.add_parser("export", parents=[common], help="兼容：导出 memory/ Markdown 视图（管理/迁移用 DB/UI/bundle）")
     sp.add_argument("--dir", default="memory")
     sp.add_argument("--today")
     sp.set_defaults(func=cmd_export)
 
-    sp = sub.add_parser("import", parents=[common], help="从 memory/ 目录回灌 DB")
+    sp = sub.add_parser("import", parents=[common], help="兼容：从 memory/ Markdown 视图回灌 DB")
     sp.add_argument("--dir", default="memory")
     sp.set_defaults(func=cmd_import)
 
@@ -1341,11 +1361,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("domains", parents=[common], help="列出四层域：project / shared / profile / harness")
     sp.set_defaults(func=cmd_domains)
 
+    sp = sub.add_parser("projects", parents=[common], help="本机项目注册表：list / add")
+    sp.add_argument("--json", action="store_true")
+    psub = sp.add_subparsers(dest="project_cmd")
+    pl = psub.add_parser("list", parents=[common])
+    pl.add_argument("--json", action="store_true")
+    pa = psub.add_parser("add", parents=[common])
+    pa.add_argument("path")
+    pa.add_argument("--title", default=None)
+    pa.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_projects)
+
     sp = sub.add_parser("migrate-scope", parents=[common], help="0.2→0.3：scope='default' → 'project'")
     sp.add_argument("--move", action="store_true", help="把 shared/profile 行搬到用户级库")
     sp.set_defaults(func=cmd_migrate_scope)
 
-    sp = sub.add_parser("promote", parents=[common], help="把节点提升到用户级域（shared / profile）")
+    sp = sub.add_parser("promote", parents=[common], help="共享节点到 shared / profile（带来源与证据）")
     sp.add_argument("key")
     sp.add_argument("--to", required=True, choices=["shared", "profile"])
     sp.set_defaults(func=cmd_promote)

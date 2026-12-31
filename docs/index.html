@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.10.1</span>
+    <span class="ver">v0.11.0</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
@@ -606,6 +606,7 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory calibration [--json]</code> · <code>archive/restore/delete &lt;key&gt;</code></td><td>Brier/ECE 校准、归档与软删除</td></tr>
           <tr><td><code>qmemory ledger -o ledger/index.html</code></td><td>完整判断台账离线页（管理台 <code>/ledger</code> 实时）</td></tr>
           <tr><td><code>qmemory source add/list</code> · <code>evidence add/list</code> · <code>ingest FILE.jsonl</code></td><td>投研/学习来源与原文证据（schema v5）、批量摄取</td></tr>
+          <tr><td><code>qmemory serve --open</code> · <code>projects</code> · <code>promote --to shared|profile</code></td><td>深色星云管理台、本机项目注册、显式共享（带证据）</td></tr>
           <tr><td><code>qmemory mcp [--allow-write]</code> · <code>bundle export/import</code> · <code>sync serve/push/pull/status</code></td><td>MCP stdio（默认只读）、SHA-256 便携备份、最小在线同步</td></tr>
           <tr><td><code>/qmemory queue | report [--key K] | ledger</code></td><td>DSH 会话命令：复核队列 / 审计报告 / 生成完整台账页</td></tr>
           <tr><td><code>qmemory refresh</code></td><td>重算亮度 / 边权 / 星等</td></tr>
@@ -652,11 +653,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.10.1</strong>：投研/学习证据层 + R12 修复——schema v5 <code>sources</code>/<code>evidence</code>、自然键/部分 upsert、<code>export/import</code> 证据 sidecar、delete 的 <code>deleted:</code> 标记、无 assert 的 reopen 重置 false 断言；以及 DSH <code>/qmemory</code> 命令和之前全部台账/同步/接口能力。</p>
+        <p>当前 <strong>v0.11.0</strong>：单机多项目 + 深色星云管理台——项目注册表、显式共享（带来源/证据）、公开 <code>QMemory</code> SDK、DB-only 迁移；管理台直接看星图/节点全貌/复核/证据，不再依赖 Markdown。历史同步仍保留兼容，但不是主线。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（238 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
+        <p><code>python -m pytest -q</code>（246 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
       </details>
     </div>
   </section>

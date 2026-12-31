@@ -10,7 +10,7 @@ qMemory/
 ├── qmemory/              # ① 唯一的 Python 包（0 第三方依赖）
 │   ├── __init__.py       #   版本 + 公开 API re-export（from qmemory.core import ...）
 │   ├── __main__.py       #   python -m qmemory
-│   ├── core/             #   ② 核心实现（32 个模块，按六层分区）
+│   ├── core/             #   ② 核心实现（34 个模块，按六层分区）
 │   └── plugin/           #   ③ DSH 薄壳插件（不单独放顶层）
 │       ├── cordis.patch.yml
 │       ├── package.json
@@ -39,7 +39,7 @@ qMemory/
 **为什么这样切**
 
 - **包顶只有两个入口文件**（`__init__.py` / `__main__.py`）：`qmemory` 是个薄壳包，看到就知道从哪进。
-- **`core/`**：所有实现（32 个模块）。不再散在包根，避免「包根一半是代码一半是包」。
+- **`core/`**：所有实现（34 个模块）。不再散在包根，避免「包根一半是代码一半是包」。
 - **`plugin/` 在包内**：DSH 插件（cordis 配置 + JS 薄壳 + 安装器）随 `qmemory` 包一起分发，
   不再单独占顶层目录；`plugin/install.py` 的项目根 = `dirname(dirname(plugin 目录))`。
 
@@ -63,7 +63,7 @@ qMemory/
 | 星图 | `graph.py` | 只读 store：亮度 / 边权 / 星等 / 星座 / star_map |
 | 回路 | `recall.py` · `embeddings.py` · `feedback.py` · `revise.py` · `verify.py` · `emerge.py` · `review.py` · `impact.py` · `archive.py` | 读写 store；review 是 verdict 唯一入口，impact 管 forward 传播与收口，archive 管保留/软删除，embeddings 管外部向量接口 |
 | 量化 | `score.py` · `audit.py` · `bench.py` · `calibration.py` | 读 store + 回路 |
-| 观察/接口 | `export.py` · `ui.py` · `ledger_ui.py` · `gate.py` · `views.py` · `scopes.py` · `jobs.py` · `admin.py` · `trail.py` · `report.py` · `mcp.py` · `bundle.py` · `sync.py` · `ingest.py` | 读 store / 量化：导出（0.10.1 含证据段与 sources/evidence sidecar）、星图 HTML、完整台账页、多域路由、注入文本、上下文视图/预算、本地管理台、审计台账、判断台账报告、MCP 协议、便携备份、在线同步、批量摄取 |
+| 观察/接口 | `export.py` · `ui.py` · `ledger_ui.py` · `gate.py` · `views.py` · `scopes.py` · `jobs.py` · `admin.py` · `console_ui.py` · `sdk.py` · `trail.py` · `report.py` · `mcp.py` · `bundle.py` · `sync.py` · `ingest.py` | 读 store / 量化：兼容导出、星图 HTML、完整台账页、多域与项目注册/显式共享、注入文本、上下文视图/预算、本地管理 API、星云管理台、公开 SDK、审计台账、判断台账报告、MCP 协议、便携备份、历史同步、批量摄取 |
 | 入口 | `cli.py` | 只做组装，不写业务规则；`ROOT` 向上三级 = 项目根 |
 
 **命名约定**
@@ -104,7 +104,7 @@ qMemory/
 
 详见 [`tests/README.md`](../tests/README.md)。要点：
 
-- 18 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）+ `README.md` + `js/plugin.test.mjs`
+- 30 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）+ `README.md` + `js/plugin.test.mjs`
 - 只跑标准库：`python -m unittest discover -s tests`；`pytest -q` 等价（JS 侧 `node --test`）
-- `test_structure.py` 守的正是本文件的约定：顶层目录、**包顶只有两个入口文件**、`core/` 32 模块、
+- `test_structure.py` 守的正是本文件的约定：顶层目录、**包顶只有两个入口文件**、`core/` 34 模块、
   `plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 三件套在位
