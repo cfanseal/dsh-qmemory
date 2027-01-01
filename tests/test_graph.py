@@ -125,6 +125,18 @@ class TestRefreshAndConstellations(StoreCase):
         self.assertIn("constellations", sm)
         self.assertIn("stats", sm)
 
+    def test_star_map_max_nodes_filters_edges(self):
+        for k in ("a", "b", "c"):
+            self.add(k, "claim " + k)
+        self.store.edge_add("a", "b", "supports")
+        self.store.edge_add("b", "c", "supports")
+        graph.refresh(self.store, today=TODAY)
+        sm = graph.star_map(self.store, today=TODAY, max_nodes=2)
+        self.assertEqual(len(sm["nodes"]), 2)
+        self.assertEqual(sm["total_nodes"], 3)
+        live = {n["key"] for n in sm["nodes"]}
+        self.assertTrue(all(e["a"] in live and e["b"] in live for e in sm["edges"]))
+
 
 if __name__ == "__main__":
     unittest.main()

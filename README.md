@@ -8,7 +8,7 @@
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **246 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
+| 单元测试 | **252 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
@@ -25,7 +25,7 @@
 它只做三件很多项目**没有成套做**的事：
 
 1. **知识星图（可推演）** —— 节点有亮度/星等，边有四类（语义 / 张力 / 待解 / 共现），一组连通节点 = 星座；每个数字都能点开看公式。
-2. **量化评价（一切可量）** —— 12 个可复跑指标（7 个既有 + 4 个判断台账指标 + 置信度 Brier）+ 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
+2. **量化评价（一切可量）** —— 16 个可复跑指标（7 个既有 + 4 个判断台账指标 + 置信度 Brier + 4 个证据/结果指标）+ 星图健康度；每个指标自带口径公式，一条 `qmemory bench` 出表。
 3. **验证闭环（说得对不对）** —— 写知识必填 `falsified_by`（什么证据会证伪它）+ `as_of`（时效）；到期断言与 stale 节点进入复核队列；`review` 是 verdict 唯一入口；`falsified` 沿 forward 边生成 impact，人工收口。
 
 **三条边界（做 / 不做）**
@@ -96,7 +96,32 @@ with QMemory() as mem:          # 默认只读当前项目，不串库
 - **DB 唯一真源**：管理台、SDK、迁移都不依赖 Markdown；`export --dir memory` 仅是兼容视图。
 - **项目隔离**：每个项目独立 SQLite；`shared` / `profile` 是本机显式共享层，`promote` 复制而不是移动。
 
-![qMemory 0.11 管理台总览](docs/screenshots/console-dashboard-0.11.png)
+![qMemory 0.12 管理台总览](docs/screenshots/console-dashboard-0.12.png)
+
+### 0.12：结果闭环、成本与生态
+
+```bash
+qmemory outcome add thesis.gm --outcome hit --horizon 1Y \
+  --evaluated-at 2027-01-31 --return-pct 12.5 --benchmark-pct 5.0 \
+  --max-drawdown-pct -8 --catalyst-hit true --note "复盘说明"
+qmemory outcome list --node thesis.gm
+```
+
+```python
+from qmemory import QMemory, QMemoryClient
+
+with QMemory() as mem:
+    mem.outcome_add("thesis.gm", outcome="hit", horizon="1Y",
+                    return_pct=12.5, benchmark_return_pct=5.0)
+
+# 连本地 qmemory serve；写请求自动带 token
+client = QMemoryClient("http://127.0.0.1:8765")
+client.search("估值", k=5)
+client.outcome_add("thesis.gm", outcome="miss", return_pct=-3)
+```
+
+- 管理台新增 **结果复盘** 页与 **投研台账体检**：证伪条件、证据、结果覆盖率、命中率、平均 alpha。
+- 真实大库：短进程检索按字段分词缓存，星图默认只载入前 400 节点并裁边，避免浏览器卡死；完整节点仍在记忆库/API。
 
 ---
 
@@ -167,7 +192,7 @@ weight = rel_weight(rel) × min(strength/5, 1) × cross_validate_count
 
 ---
 
-## 5. 量化：12 个指标 + 星图健康度
+## 5. 量化：16 个指标 + 星图健康度
 
 `qmemory stat` 每个指标都带公式（代码里 `score.METRICS[name]["formula"]`）：
 
@@ -234,6 +259,8 @@ qmemory source list [--kind filing] [--grade A] [--json]
 qmemory evidence add KEY --source ID --stance supports --quote "原文" [--locator p.3]
 qmemory evidence list [--node KEY] [--source ID] [--json]
 qmemory ingest records.jsonl                         批量 sources/evidence JSONL
+qmemory outcome add KEY --outcome hit|miss|partial|neutral --horizon 1Y --return-pct 12.5 --benchmark-pct 5
+qmemory outcome list [--node KEY] [--json]            投研结果 / 复盘记录
 qmemory edges [--key K]
 qmemory revise <key> --note "…" | --new-claim "…"
 qmemory revise <key> --new-claim "…" [--new-proposition]
@@ -349,7 +376,7 @@ qMemory/
 │   ├── __init__.py             # 版本 + 公开 API re-export
 │   ├── __main__.py             # python -m qmemory
 │   ├── core/                   # ① 核心实现（34 个模块，六层：存储→星图→回路→量化→观察→入口）
-│   │   ├── store.py            # SQLite 十一张表（含 meta；schema v5；事务/迁移/readonly 检查）
+│   │   ├── store.py            # SQLite 十二张表（含 meta；schema v6；事务/迁移/readonly 检查）
 │   │   ├── graph.py            # 亮度 / 边权 / 星等 / 星座 / star_map
 │   │   ├── recall.py           # 词面 + 边遍历 + 亮度 + 可选 embedding（相关度下限 / scope 过滤）
 │   │   ├── feedback.py         # shown / use / judge / 采用统计
@@ -368,7 +395,7 @@ qMemory/
 │   │   ├── views.py            # 0.9.3 Source / RRFStrategy / token budget
 │   │   ├── ingest.py           # 0.10 sources/evidence JSONL 批量摄取
 │   │   ├── emerge.py           # 涌现候选 scan / accept（有动作）/ dismiss
-│   │   ├── score.py            # 12 指标 + 健康度 + 公式
+│   │   ├── score.py            # 16 指标 + 健康度 + 公式
 │   │   ├── audit.py            # 审计台（13 条规则，含 legacy-edge-direction）
 │   │   ├── export.py           # 兼容：memory/ Markdown 视图（含证据段/JSONL sidecar）
 │   │   ├── ui.py               # 单文件静态星图
@@ -388,7 +415,7 @@ qMemory/
 │       ├── lib/{index.js,runner.js,tools.js}
 │       └── install.py
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 246 个单元测试（30 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 252 个单元测试（31 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -424,7 +451,8 @@ qMemory/
 - **0.10.0**：schema v5 投研/学习证据层 —— `sources` / `evidence`、`source/evidence` CLI、`ingest` JSONL 批量摄取、report/get/bundle 接入
 - **0.10.1**：R12 修复 —— reopen 不带 assert 时重置该节点 false 断言；delete 的 `archive_reason` 带 `deleted:` 标记；source/evidence 改自然键并部分 upsert；export/import 保留证据层（md 证据段 + JSONL sidecar）
 - **0.11.0**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
-- **0.11.1（当前）**：管理台换用 `docs/index.html` 同款星座 logo，并加 favicon
+- **0.11.1**：管理台换用 `docs/index.html` 同款星座 logo，并加 favicon
+- **0.12.0（当前）**：投研结果/复盘闭环 —— schema v6 `outcomes`、收益率/基准/alpha/回撤/催化剂、4 个证据/结果指标、结果页签与管理台体检、本地 HTTP `QMemoryClient`、检索分词缓存、大星图节点上限
 - **1.0（计划）**：文档/块/向量仓库、lead engine、结果/复盘闭环、完整本机页面、星等/衰减时间轴回放
 
 ---
@@ -432,8 +460,8 @@ qMemory/
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 246 passed
-python -m unittest discover -s tests      # 同样 246 个（标准库，无第三方依赖）
+python -m pytest -q                       # 252 passed
+python -m unittest discover -s tests      # 同样 252 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 
@@ -446,6 +474,8 @@ R12 修复记录：见 [`docs/AUDIT_RESPONSE_R12.md`](docs/AUDIT_RESPONSE_R12.md
 投研/学习证据层：见 [`docs/DESIGN_0.10.md`](docs/DESIGN_0.10.md)。
 
 0.11 单机多项目与可视化：见 [`docs/DESIGN_0.11.md`](docs/DESIGN_0.11.md)；公开 SDK/API：见 [`docs/API.md`](docs/API.md)。
+
+0.12 结果/复盘与成本优化：见 [`docs/DESIGN_0.12.md`](docs/DESIGN_0.12.md)。
 
 ## License
 

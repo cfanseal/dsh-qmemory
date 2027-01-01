@@ -27,7 +27,7 @@ from . import (__version__, archive, audit, bench, bundle, calibration, config, 
                embeddings, export, feedback, gate, graph, impact, ingest, jobs, ledger_ui,
                recall, report, review, revise, score, scopes, trail, ui, verify, mcp, sync)
 from .store import (EVIDENCE_STANCES, SOURCE_GRADES, SOURCE_KINDS,
-                    SchemaUpgradeRequired, Store)
+                    OUTCOME_VALUES, SchemaUpgradeRequired, Store)
 from .util import now_iso, pct
 
 ROOT = Path(__file__).resolve().parent.parent.parent   # qmemory/core/cli.py → 项目根
@@ -1166,6 +1166,45 @@ def cmd_evidence(args) -> int:
         st.close()
 
 
+def cmd_outcome(args) -> int:
+    st = _open(args)
+    try:
+        if getattr(args, "outcome_cmd", None) == "add":
+            ch = None
+            if getattr(args, "catalyst_hit", None) is not None:
+                ch = args.catalyst_hit == "true"
+            oid, created = st.outcome_add(
+                args.key, horizon=args.horizon, evaluated_at=args.evaluated_at,
+                outcome=args.outcome, return_pct=args.return_pct,
+                benchmark_return_pct=args.benchmark_pct, alpha_pct=args.alpha_pct,
+                max_drawdown_pct=args.max_drawdown_pct, catalyst_hit=ch,
+                note=args.note, source_id=args.source)
+            trail.append(st.path, "outcome.add", id=oid, node=args.key,
+                         outcome=args.outcome)
+            if args.json:
+                _json_ok({"id": oid, "created": created, "outcome": st.outcome_get(oid)})
+            else:
+                print("%s outcome #%s：%s（%s）" % (
+                    "✅ 新增" if created else "已有", oid, args.key, args.outcome))
+            return 0
+        rows = st.outcome_list(
+            node_key=getattr(args, "node", None), horizon=getattr(args, "horizon", None),
+            limit=getattr(args, "limit", 500))
+        if args.json:
+            _json_ok(rows)
+        else:
+            if not rows:
+                print("（没有结果）")
+            for r in rows:
+                print("#%s %s [%s] %s ｜ ret=%s ｜ bench=%s ｜ alpha=%s ｜ %s" % (
+                    r["id"], r["node_key"], r["horizon"], r["outcome"],
+                    r.get("return_pct"), r.get("benchmark_return_pct"),
+                    r.get("alpha_pct"), r.get("evaluated_at")))
+        return 0
+    finally:
+        st.close()
+
+
 def cmd_ingest(args) -> int:
     st = _open(args)
     try:
@@ -1545,6 +1584,28 @@ def build_parser() -> argparse.ArgumentParser:
     e2.add_argument("--limit", type=int, default=500)
     e2.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_evidence)
+
+    sp = sub.add_parser("outcome", parents=[common], help="投研结果/复盘：add / list")
+    osub = sp.add_subparsers(dest="outcome_cmd", required=True)
+    o1 = osub.add_parser("add", parents=[common])
+    o1.add_argument("key")
+    o1.add_argument("--outcome", required=True, choices=list(OUTCOME_VALUES))
+    o1.add_argument("--horizon", default="1Y")
+    o1.add_argument("--evaluated-at", default=None)
+    o1.add_argument("--return-pct", type=float, default=None)
+    o1.add_argument("--benchmark-pct", type=float, default=None)
+    o1.add_argument("--alpha-pct", type=float, default=None)
+    o1.add_argument("--max-drawdown-pct", type=float, default=None)
+    o1.add_argument("--catalyst-hit", choices=["true", "false"], default=None)
+    o1.add_argument("--note", default="")
+    o1.add_argument("--source", type=int, default=None)
+    o1.add_argument("--json", action="store_true")
+    o2 = osub.add_parser("list", parents=[common])
+    o2.add_argument("--node", default=None)
+    o2.add_argument("--horizon", default=None)
+    o2.add_argument("--limit", type=int, default=500)
+    o2.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_outcome)
 
     sp = sub.add_parser("ingest", parents=[common], help="批量摄取 sources/evidence JSONL")
     sp.add_argument("path")

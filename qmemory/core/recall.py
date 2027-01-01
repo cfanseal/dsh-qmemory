@@ -16,10 +16,17 @@ from __future__ import annotations
 
 import math
 from collections import Counter
+from functools import lru_cache
 
 from .util import tokenize
 
 FIELD_WEIGHTS = {"trigger": 1.8, "title": 1.5, "claim": 1.0, "body": 0.6}
+
+
+@lru_cache(maxsize=20000)
+def _tokens_cached(text: str) -> tuple[str, ...]:
+    """同进程内缓存字段分词；真实大库/管理台重复查询时省掉主要 CPU。"""
+    return tuple(tokenize(text))
 
 
 def _norm(d: dict) -> dict:
@@ -58,8 +65,8 @@ def text_scores(nodes: list[dict], query: str) -> dict[str, float]:
     prepared = []
     df: Counter = Counter()
     for n in nodes:
-        ft = {f: tokenize(n.get(f) or "") for f in FIELD_WEIGHTS}
-        alltoks = set()
+        ft = {f: Counter(_tokens_cached(n.get(f) or "")) for f in FIELD_WEIGHTS}
+        alltoks: set[str] = set()
         for toks in ft.values():
             alltoks.update(toks)
         hit_terms = terms & alltoks
@@ -76,7 +83,7 @@ def text_scores(nodes: list[dict], query: str) -> dict[str, float]:
             idf = math.log(1.0 + (n_docs - df[t] + 0.5) / (df[t] + 0.5))
             best = 0.0
             for f, w in FIELD_WEIGHTS.items():
-                tf = ft[f].count(t)
+                tf = ft[f][t]
                 if tf:
                     best = max(best, w * (1.0 + math.log(tf)))
             s += idf * best

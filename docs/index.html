@@ -239,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.11.1</span>
+    <span class="ver">v0.12.0</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
@@ -476,7 +476,7 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
 
   <section id="metrics" class="reveal" aria-labelledby="metrics-title">
     <div class="kicker">METRICS</div>
-    <h2 id="metrics-title">12 个指标 + 星图健康度</h2>
+        <h2 id="metrics-title">16 个指标 + 星图健康度</h2>
     <p class="sub">每个指标都带着口径公式（代码里 <code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表，<code>qmemory bench</code> 复跑召回。</p>
     <div class="tablewrap">
       <table>
@@ -570,7 +570,7 @@ qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
 <pre class="code">qmemory search "估值位置怎么看"         <span class="c"># 只记 shown</span>
 qmemory use inv.pb --outcome accepted  <span class="c"># 采用 → hits+1</span>
 qmemory review-queue                    <span class="c"># 到期 / stale / open impacts</span>
-qmemory stat                            <span class="c"># 12 指标 + 健康度</span>
+ qmemory stat                            <span class="c"># 16 指标 + 健康度</span>
 qmemory export --dir memory             <span class="c"># 可观察的导出视图</span>
 qmemory serve --scopes all               <span class="c"># 本地管理台（星图可拖动）</span>
 qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图</span></pre>
@@ -605,7 +605,7 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory report [--key K] [--scope S] [--since …] [--until …] [--as-of …] [--format md|json] [--redact]</code></td><td>判断台账审计报告</td></tr>
           <tr><td><code>qmemory calibration [--json]</code> · <code>archive/restore/delete &lt;key&gt;</code></td><td>Brier/ECE 校准、归档与软删除</td></tr>
           <tr><td><code>qmemory ledger -o ledger/index.html</code></td><td>完整判断台账离线页（管理台 <code>/ledger</code> 实时）</td></tr>
-          <tr><td><code>qmemory source add/list</code> · <code>evidence add/list</code> · <code>ingest FILE.jsonl</code></td><td>投研/学习来源与原文证据（schema v5）、批量摄取</td></tr>
+          <tr><td><code>qmemory source add/list</code> · <code>evidence add/list</code> · <code>outcome add/list</code></td><td>来源/证据/结果（schema v6）、批量摄取</td></tr>
           <tr><td><code>qmemory serve --open</code> · <code>projects</code> · <code>promote --to shared|profile</code></td><td>深色星云管理台、本机项目注册、显式共享（带证据）</td></tr>
           <tr><td><code>qmemory mcp [--allow-write]</code> · <code>bundle export/import</code> · <code>sync serve/push/pull/status</code></td><td>MCP stdio（默认只读）、SHA-256 便携备份、最小在线同步</td></tr>
           <tr><td><code>/qmemory queue | report [--key K] | ledger</code></td><td>DSH 会话命令：复核队列 / 审计报告 / 生成完整台账页</td></tr>
@@ -653,11 +653,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.11.1</strong>：单机多项目 + 深色星云管理台——项目注册表、显式共享（带来源/证据）、公开 <code>QMemory</code> SDK、DB-only 迁移；管理台直接用落地页同款星座 logo，并可在网页里看星图/节点全貌/复核/证据，不再依赖 Markdown。</p>
+        <p>当前 <strong>v0.12.0</strong>：在单机多项目/星云管理台之上补结果闭环——<code>outcomes</code>（收益/基准/alpha/回撤/催化剂）、16 个指标、结果复盘页与投研台账体检、<code>QMemoryClient</code>、检索缓存与大星图上限。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（246 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
+        <p><code>python -m pytest -q</code>（252 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
       </details>
     </div>
   </section>

@@ -27,6 +27,7 @@
 |---|---|
 | 写一条判断 | `qmemory add "…" --trigger "…" --as-of … --falsified-by "…"` |
 | 来源/证据 | `qmemory source add --title "…"` ｜ `evidence add KEY --source ID` ｜ `ingest FILE.jsonl` |
+| 结果/复盘 | `qmemory outcome add KEY --outcome hit\|miss\|partial\|neutral --horizon 1Y --return-pct 12.5 --benchmark-pct 5` ｜ `outcome list` |
 | 多项目 | `qmemory projects` ｜ `qmemory promote KEY --to shared\|profile`（带来源/证据） |
 | 可视化 | `qmemory serve --open`（深色星云管理台；DB 直读） |
 | 回忆 | `qmemory search "…"` ／ `qmemory gate "…"` |

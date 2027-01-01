@@ -228,12 +228,29 @@ def constellations(store, min_size: int = 3) -> list[list[str]]:
     return out
 
 
-def star_map(store, today=None) -> dict:
-    """一份完整的星图快照（给 UI / 导出用）。"""
+def star_map(store, today=None, max_nodes: int | None = None) -> dict:
+    """一份完整的星图快照（给 UI / 导出用）。
+
+    max_nodes：大库可视化时按亮度取前 N 个节点并裁边，避免浏览器 O(n²) 卡死。
+    """
     nodes = store.node_list()
+    total_nodes = len(nodes)
+    if max_nodes and total_nodes > int(max_nodes):
+        nodes = sorted(
+            nodes,
+            key=lambda n: (
+                -(n.get("brightness") or 0),
+                0 if n.get("stage") in ("active", "settled") else 1,
+                n["key"],
+            ),
+        )[:int(max_nodes)]
     edges = store.edge_list()
+    if max_nodes and total_nodes > int(max_nodes):
+        live = {n["key"] for n in nodes}
+        edges = [e for e in edges if e["a"] in live and e["b"] in live]
     return {
         "generated_at": (to_date(today) or date.today()).isoformat(),
+        "total_nodes": total_nodes,
         "nodes": [
             {k: n.get(k) for k in (
                 "key", "title", "claim", "kind", "scope", "stage", "as_of", "verdict",

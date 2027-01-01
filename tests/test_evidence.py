@@ -17,12 +17,12 @@ from qmemory.core.store import Store  # noqa: E402
 
 
 class TestSourcesEvidence(StoreCase):
-    def test_schema_v5_tables(self):
+    def test_schema_v6_tables(self):
         tables = {r[0] for r in self.store.conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         self.assertIn("sources", tables)
         self.assertIn("evidence", tables)
-        self.assertEqual(self.store.schema_version(), "5")
+        self.assertEqual(self.store.schema_version(), "6")
 
     def test_source_add_idempotent_and_validation(self):
         sid, created = self.store.source_add(

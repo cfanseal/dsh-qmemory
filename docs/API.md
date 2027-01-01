@@ -1,4 +1,4 @@
-# qMemory 0.11 · 公开 API / SDK
+# qMemory 0.12 · 公开 API / SDK
 
 > 单机、DB 唯一真源、默认项目隔离；跨项目只通过显式 `scopes` 或 `promote` 共享。
 > Markdown 导出/导入是兼容视图，不是管理或迁移主路径。
@@ -58,11 +58,13 @@ QMemory.register_project("/path/to/proj")  # 只登记路径，不复制记忆
 | `assert_add(text, due, key=..., group="default")` | 挂到期断言 |
 | `asserts(key=None, status=None)` | 列出断言 |
 | `review_queue(today=None, ttl_days=90)` | 统一复核队列 |
-| `metrics(today=None)` | 12 指标 + 健康度 |
+| `metrics(today=None)` | 16 指标 + 健康度 |
 | `source_add(title=..., kind=..., ...)` | 写来源（自然键幂等/部分 upsert） |
 | `evidence_add(node_key, source_id, ...)` | 绑定原文证据 |
 | `sources(kind=None, grade=None, limit=500)` | 来源列表 |
 | `evidence(node_key=None, source_id=None, stance=None, limit=500)` | 证据列表 |
+| `outcome_add(node_key, outcome=..., horizon=..., return_pct=..., benchmark_return_pct=..., alpha_pct=..., ...)` | 写结果/复盘（同 node/horizon/evaluated_at 幂等） |
+| `outcomes(node_key=None, horizon=None, limit=500)` | 结果列表 |
 | `promote(key, to="shared")` | 复制节点 + 来源/证据到 shared/profile |
 | `archive(key, reason="")` / `restore(key)` / `delete(key, reason="")` | 归档/恢复/软删除 |
 | `export_bundle(path)` / `import_bundle(path, merge=False)` | DB-only 迁移/备份 |
@@ -88,7 +90,23 @@ with QMemory() as mem:
 它不是隐式全局记忆；项目 A 的普通检索仍然不会读共享库，除非显式传 `scopes`
 或直接从管理台切换到 shared/profile。
 
-## 5. 迁移
+## 5. 结果 / 复盘
+
+```python
+with QMemory() as mem:
+    mem.outcome_add("thesis.gm", outcome="hit", horizon="1Y",
+                    evaluated_at="2027-01-31", return_pct=12.5,
+                    benchmark_return_pct=5.0, max_drawdown_pct=-8,
+                    catalyst_hit=True, note="毛利率逻辑兑现")
+    rows = mem.outcomes(node_key="thesis.gm")
+```
+
+- `outcome ∈ {hit, miss, partial, neutral}`
+- `alpha_pct` 缺省且 return/benchmark 都有值时自动计算 `return - benchmark`
+- 可带 `source_id` 关联来源；同一 `node_key + horizon + evaluated_at` 会更新而不是新增
+- 结果进入 `score` 的 `outcome_coverage` / `outcome_hit_rate` / `outcome_avg_alpha`
+
+## 6. 迁移
 
 ```python
 with QMemory("new/.qmemory/qMemory.db") as dst:
@@ -103,9 +121,9 @@ qmemory bundle import --in qmemory.bundle.json
 ```
 
 `bundle` 带全部表与 SHA-256。旧的 `export --dir memory` / `import --dir memory`
-（Markdown sidecar）仍在，但定位为兼容视图；0.11 的单机管理不需要它。
+（Markdown sidecar）仍在，但定位为兼容视图；0.12 的单机管理不需要它。
 
-## 6. 本地 HTTP API
+## 7. 本地 HTTP API
 
 `qmemory serve` 暴露同一套本机只读/写入面，默认只绑 `127.0.0.1`，写请求要
 `X-QMemory-Token`。
@@ -114,20 +132,36 @@ qmemory bundle import --in qmemory.bundle.json
 GET  /api/overview          GET /api/graph      GET /api/nodes
 GET  /api/node?key=...      GET /api/spaces     GET /api/projects
 GET  /api/review-queue      GET /api/sources    GET /api/evidence
-GET  /api/metrics           GET /api/system
+GET  /api/outcomes          GET /api/metrics    GET /api/system
 
 POST /api/add               POST /api/review     POST /api/revise
 POST /api/archive           POST /api/restore    POST /api/delete
 POST /api/promote           POST /api/source/add POST /api/evidence/add
-POST /api/projects/add      POST /api/use        POST /api/audit/run
+POST /api/outcome/add       POST /api/projects/add POST /api/use
+POST /api/audit/run
 ```
 
 - 已注册项目用 `project=<pid>`；当前项目可省略；共享层用 `domain=shared|profile|harness:<id>`。
 - `GET` 只读；`/api/search` 不记 `shown`。
 - 管理台 `/` 就是这套 API 的可视化客户端，所有写操作都走 core，不另造业务逻辑。
 
-## 7. 边界
+## 8. 本地 HTTP 客户端
 
-- **单机**：0.11 不新增多机同步；现有 sync 命令保留为历史/实验能力，不是主线。
+```python
+from qmemory import QMemoryClient
+
+client = QMemoryClient("http://127.0.0.1:8765")  # token 从 env 或 ~/.qmemory/admin_token 读取
+client.search("估值", k=5)
+client.get("thesis.gm")
+client.outcome_add("thesis.gm", outcome="hit", return_pct=12.5,
+                   benchmark_return_pct=5.0)
+```
+
+`QMemoryClient` 只连本地 `qmemory serve`；写请求自动带 `X-QMemory-Token`，
+支持 `project=` / `domain=` 显式指向注册项目或 shared/profile。
+
+## 9. 边界
+
+- **单机**：0.12 不新增多机同步；现有 sync 命令保留为历史/实验能力，不是主线。
 - **DB only**：管理台、SDK、迁移、证据层都直接读写 SQLite；不要求先生成 Markdown。
 - **隔离优先**：默认项目库；共享必须显式 `scopes` / 切换空间 / `promote`。

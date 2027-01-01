@@ -3,8 +3,8 @@
 
 表：nodes（知识）· edges（边）· uses（采用明细）· asserts（断言）·
     candidates（涌现候选）· findings（审计发现）· reviews（复核）·
-    impacts（影响）· sources（来源）· evidence（证据）· meta（元信息）；
-    schema v5 增加来源/证据层。
+    impacts（影响）· sources（来源）· evidence（证据）· outcomes（结果）· meta（元信息）；
+    schema v6 增加结果/复盘层（v5 为来源/证据层）。
 memory/ 目录只是 export 出来的观察视图，可随时重建。
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Any, Iterable
 from . import config
 from .util import now_iso, sha1_short, to_date
 
-SCHEMA_VERSION = "5"   # 0.10：sources / evidence；v4 含 archive/soft-delete，v3 含 review/impact
+SCHEMA_VERSION = "6"   # 0.12：outcomes；v5 含 sources/evidence，v4 archive，v3 review/impact
 
 
 class SchemaUpgradeRequired(RuntimeError):
@@ -37,6 +37,7 @@ FINDING_LEVELS = ("info", "warn", "error")
 SOURCE_KINDS = ("filing", "news", "report", "book", "paper", "note", "dataset", "other")
 SOURCE_GRADES = ("A", "B", "C", "D")   # A 公告/原始数据 > B 研报/权威 > C 媒体 > D 传闻
 EVIDENCE_STANCES = ("supports", "contradicts", "context")
+OUTCOME_VALUES = ("hit", "miss", "partial", "neutral")
 
 DDL = (
     """CREATE TABLE IF NOT EXISTS nodes(
@@ -205,6 +206,24 @@ DDL = (
     "CREATE INDEX IF NOT EXISTS idx_evidence_node ON evidence(node_key)",
     "CREATE INDEX IF NOT EXISTS idx_evidence_source ON evidence(source_id)",
     "CREATE INDEX IF NOT EXISTS idx_evidence_stance ON evidence(stance)",
+    """CREATE TABLE IF NOT EXISTS outcomes(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fp TEXT NOT NULL UNIQUE,
+        node_key TEXT NOT NULL,
+        horizon TEXT NOT NULL DEFAULT '1Y',
+        evaluated_at TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        return_pct REAL,
+        benchmark_return_pct REAL,
+        alpha_pct REAL,
+        max_drawdown_pct REAL,
+        catalyst_hit INTEGER,
+        note TEXT NOT NULL DEFAULT '',
+        source_id INTEGER,
+        created_at TEXT NOT NULL
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_outcomes_node ON outcomes(node_key, horizon)",
+    "CREATE INDEX IF NOT EXISTS idx_outcomes_eval ON outcomes(evaluated_at)",
     """CREATE TABLE IF NOT EXISTS meta(
         key TEXT PRIMARY KEY,
         value TEXT
@@ -980,6 +999,105 @@ class Store:
         args.append(int(limit))
         return _rows(self.conn.execute(sql, args).fetchall())
 
+    # ── outcomes（结果 / 复盘）──────────────────────────────
+    def outcome_add(self, node_key: str, *, horizon: str = "1Y",
+                    evaluated_at: str | None = None, outcome: str = "",
+                    return_pct: float | None = None,
+                    benchmark_return_pct: float | None = None,
+                    alpha_pct: float | None = None,
+                    max_drawdown_pct: float | None = None,
+                    catalyst_hit: bool | None = None,
+                    note: str = "", source_id: int | None = None) -> tuple[int, bool]:
+        """记录一次投研结果；同一 node/horizon/evaluated_at 幂等 upsert。"""
+        if outcome not in OUTCOME_VALUES:
+            raise ValueError("outcome 必须是 %s，收到 %r" % (OUTCOME_VALUES, outcome))
+        node_key = str(node_key or "").strip()
+        if not node_key:
+            raise ValueError("node_key 不能为空")
+        if self.node_get(node_key) is None:
+            raise KeyError("节点不存在：%s" % node_key)
+
+        def _num(v, name: str) -> float | None:
+            if v is None or v == "":
+                return None
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                raise ValueError("%s 必须是数字" % name)
+
+        ret = _num(return_pct, "return_pct")
+        bench = _num(benchmark_return_pct, "benchmark_return_pct")
+        alpha = _num(alpha_pct, "alpha_pct")
+        dd = _num(max_drawdown_pct, "max_drawdown_pct")
+        if alpha is None and ret is not None and bench is not None:
+            alpha = round(ret - bench, 6)
+        if catalyst_hit is not None and isinstance(catalyst_hit, str):
+            s = catalyst_hit.strip().lower()
+            if s in ("1", "true", "yes", "y"):
+                catalyst_hit = True
+            elif s in ("0", "false", "no", "n"):
+                catalyst_hit = False
+            else:
+                raise ValueError("catalyst_hit 必须是 bool 或 true/false")
+        catalyst_i = None if catalyst_hit is None else (1 if catalyst_hit else 0)
+        horizon = str(horizon or "1Y").strip() or "1Y"
+        d = to_date(evaluated_at) if evaluated_at else datetime.now().date()
+        if d is None:
+            raise ValueError("evaluated_at 必须是 YYYY-MM-DD，收到 %r" % (evaluated_at,))
+        evaluated_s = d.isoformat()
+        sid = None
+        if source_id is not None and str(source_id) != "":
+            sid = int(source_id)
+            if self.source_get(sid) is None:
+                raise KeyError("来源不存在：%s" % source_id)
+        fp = sha1_short("|".join([node_key, horizon, evaluated_s]), 20)
+        old = self.conn.execute("SELECT id FROM outcomes WHERE fp=?", (fp,)).fetchone()
+        if old is not None:
+            oid = int(old["id"])
+            with self.conn:
+                self.conn.execute(
+                    "UPDATE outcomes SET outcome=?, return_pct=?, benchmark_return_pct=?,"
+                    " alpha_pct=?, max_drawdown_pct=?, catalyst_hit=?, note=?, source_id=?"
+                    " WHERE id=?",
+                    (outcome, ret, bench, alpha, dd, catalyst_i,
+                     str(note or ""), sid, oid))
+            return oid, False
+        now = now_iso()
+        with self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO outcomes(fp, node_key, horizon, evaluated_at, outcome,"
+                " return_pct, benchmark_return_pct, alpha_pct, max_drawdown_pct,"
+                " catalyst_hit, note, source_id, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (fp, node_key, horizon, evaluated_s, outcome, ret, bench, alpha, dd,
+                 catalyst_i, str(note or ""), sid, now))
+        return int(cur.lastrowid or 0), True
+
+    def outcome_get(self, oid: int) -> dict | None:
+        return _row(self.conn.execute(
+            "SELECT o.*, s.title AS source_title, s.grade AS source_grade,"
+            " n.title AS node_title, n.claim AS node_claim"
+            " FROM outcomes o LEFT JOIN sources s ON s.id=o.source_id"
+            " LEFT JOIN nodes n ON n.key=o.node_key WHERE o.id=?",
+            (int(oid),)).fetchone())
+
+    def outcome_list(self, *, node_key: str | None = None,
+                     horizon: str | None = None, limit: int = 500) -> list[dict]:
+        sql = ("SELECT o.*, s.title AS source_title, s.grade AS source_grade,"
+               " n.title AS node_title, n.claim AS node_claim"
+               " FROM outcomes o LEFT JOIN sources s ON s.id=o.source_id"
+               " LEFT JOIN nodes n ON n.key=o.node_key WHERE 1=1")
+        args: list[Any] = []
+        if node_key:
+            sql += " AND o.node_key=?"
+            args.append(node_key)
+        if horizon:
+            sql += " AND o.horizon=?"
+            args.append(horizon)
+        sql += " ORDER BY o.evaluated_at DESC, o.id DESC LIMIT ?"
+        args.append(int(limit))
+        return _rows(self.conn.execute(sql, args).fetchall())
+
     # ── counts ─────────────────────────────────────────────
     def counts(self) -> dict:
         q = lambda s: self.conn.execute(s).fetchone()[0]
@@ -994,6 +1112,7 @@ class Store:
             "impacts": q("SELECT COUNT(*) FROM impacts"),
             "sources": q("SELECT COUNT(*) FROM sources"),
             "evidence": q("SELECT COUNT(*) FROM evidence"),
+            "outcomes": q("SELECT COUNT(*) FROM outcomes"),
         }
 
     def schema_version(self) -> str:

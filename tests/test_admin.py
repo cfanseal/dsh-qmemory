@@ -307,6 +307,21 @@ class TestAdmin(unittest.TestCase):
             else:
                 os.environ["QMEMORY_HOME"] = old
 
+    def test_http_sdk_client(self):
+        from qmemory import QMemoryClient
+        c = QMemoryClient(self.base, token="t-secret")
+        self.assertEqual(c.overview()["counts"]["nodes"], 1)
+        self.assertEqual(c.search("PB 分位")[0]["key"], "k.pb")
+        self.assertEqual(c.get("k.pb")["node"]["key"], "k.pb")
+        r = c.outcome_add("k.pb", outcome="hit", return_pct=10,
+                          benchmark_return_pct=4, note="client")
+        self.assertTrue(r["ok"])
+        rows = c.outcomes(node="k.pb")
+        self.assertEqual(len(rows), 1)
+        self.assertAlmostEqual(rows[0]["alpha_pct"], 6.0)
+        self.assertEqual(c.get("k.pb")["outcomes"][0]["note"], "client")
+        self.assertTrue(c.spaces())
+
 
 class TestAdminSchemaUpgrade(unittest.TestCase):
     def test_old_schema_readonly_api_has_visible_upgrade_hint(self):

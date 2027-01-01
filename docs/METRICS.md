@@ -5,7 +5,7 @@
 
 ---
 
-## 1. 十二个指标
+## 1. 十六个指标
 
 | 指标（键） | 公式 | 分母为 0 时 |
 |---|---|---|
@@ -21,11 +21,15 @@
 | 未收口影响数（`open_impact_count`） | `impacts.status='open'` 的行数（整数，越低越好） | 0 |
 | 待复核队列数（`overdue_review_count`） | `review_queue(today).total` = open impacts + 到期断言 + stale 节点 + 孤儿断言（整数） | 0 |
 | 置信度 Brier（`confidence_brier`） | 当前 supported/falsified 节点取最近一条带 `confidence_after` 的 supported/falsified review：`mean((confidence_after - outcome)^2)`，outcome=supported 1 / falsified 0；还有 ECE = 分桶加权置信度-支持率差 | `None`（无样本） |
+| 证据覆盖率（`evidence_coverage`） | active/settled judgment 节点中至少绑定一条 evidence 的数 / active/settled judgment 节点数 | `None` |
+| 结果覆盖率（`outcome_coverage`） | active/settled judgment 节点中至少有一条 outcome 的数 / active/settled judgment 节点数 | `None` |
+| 结果命中率（`outcome_hit_rate`） | `outcome='hit'` 的评估数 / 全部 outcome 评估数 | `None` |
+| 平均超额收益（`outcome_avg_alpha`） | `outcomes.alpha_pct` 非空值的平均值（百分点）；alpha 缺省时由 return − benchmark 回填 | `None` |
 
 > 「活跃节点」= `stage ∈ {active, settled}`；「judgment 节点」= `kind='judgment'`（doc/事实/问题不计入采用率分母）。
 > `None` 表示「分母为 0、算不出来」，与 0 区分（避免「看起来像 0%」的假数字）。
 
-### 附带的两个比值（不进 12 项，但报告里有）
+### 附带的两个比值（不进 16 项，但报告里有）
 
 | 名称 | 公式 |
 |---|---|

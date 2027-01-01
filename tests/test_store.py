@@ -146,7 +146,7 @@ class TestCandidatesFindings(StoreCase):
         self.add("a", "A")
         c = self.store.counts()
         self.assertEqual(c["nodes"], 1)
-        self.assertEqual(self.store.schema_version(), "5")
+        self.assertEqual(self.store.schema_version(), "6")
         self.store.meta_set("k", "v")
         self.assertEqual(self.store.meta_get("k"), "v")
 

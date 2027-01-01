@@ -67,6 +67,9 @@ def _activity_keys(store, since, until) -> set[str]:
     for e in store.conn.execute("SELECT node_key, created_at FROM evidence").fetchall():
         if _in_range(e["created_at"], since, until):
             keys.add(e["node_key"])
+    for o in store.conn.execute("SELECT node_key, created_at FROM outcomes").fetchall():
+        if _in_range(o["created_at"], since, until):
+            keys.add(o["node_key"])
     return keys
 
 
@@ -164,6 +167,9 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
     all_sources = [dict(r) for r in store.conn.execute(
         "SELECT * FROM sources ORDER BY id DESC").fetchall()]
     sources = [s for s in all_sources if s["id"] in source_ids]
+    outcomes = [dict(o) for o in store.conn.execute(
+        "SELECT * FROM outcomes ORDER BY evaluated_at DESC, id DESC").fetchall()
+        if o["node_key"] in sel_keys and _in_range(o["created_at"], since, until)]
 
     if redact:
         for r in reviews:
@@ -172,6 +178,8 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
             e["quote"] = REDACTED
         for s in sources:
             s["content"] = REDACTED
+        for o in outcomes:
+            o["note"] = REDACTED
 
     revisions = [
         {k: n.get(k) for k in ("key", "claim", "stage", "verdict", "confidence",
@@ -199,6 +207,7 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
             "nodes": len(nodes_out), "reviews": len(reviews), "asserts": len(asserts),
             "impacts": len(impacts), "uses": len(uses), "edges": len(edges),
             "revisions": len(revisions), "sources": len(sources), "evidence": len(evidence),
+            "outcomes": len(outcomes),
         },
         "nodes": nodes_out,
         "revisions": revisions,
@@ -210,6 +219,7 @@ def build_report(store, *, key: str | None = None, scope: str | None = None,
         "edges": edges,
         "sources": sources,
         "evidence": evidence,
+        "outcomes": outcomes,
     }
 
 
@@ -232,9 +242,9 @@ def render_markdown(rep: dict) -> str:
         f.get("until") or "-", f.get("as_of") or "-", "yes" if f.get("redact") else "no"))
     c = rep["counts"]
     lines.append("- 数量：nodes %d ｜ reviews %d ｜ asserts %d ｜ impacts %d ｜ uses %d ｜ "
-                 "sources %d ｜ evidence %d ｜ edges %d" % (
+                 "sources %d ｜ evidence %d ｜ outcomes %d ｜ edges %d" % (
                      c["nodes"], c["reviews"], c["asserts"], c["impacts"], c["uses"],
-                     c.get("sources", 0), c.get("evidence", 0), c["edges"]))
+                     c.get("sources", 0), c.get("evidence", 0), c.get("outcomes", 0), c["edges"]))
     lines.append("")
     lines.append("## 节点")
     if not rep["nodes"]:
@@ -318,6 +328,18 @@ def render_markdown(rep: dict) -> str:
         lines.append("  - quote：%s" % _fmt(e.get("quote")))
         if e.get("note"):
             lines.append("  - note：%s" % _fmt(e.get("note")))
+    lines.append("")
+    lines.append("## 结果（outcomes）")
+    if not rep.get("outcomes"):
+        lines.append("（无）")
+    for o in rep.get("outcomes") or []:
+        lines.append("- #%s %s [%s] %s ｜ evaluated=%s ｜ return=%s ｜ benchmark=%s ｜ alpha=%s ｜ drawdown=%s ｜ catalyst=%s" % (
+            o.get("id"), o.get("node_key"), _fmt(o.get("horizon")), o.get("outcome"),
+            _fmt(o.get("evaluated_at")), _fmt(o.get("return_pct")),
+            _fmt(o.get("benchmark_return_pct")), _fmt(o.get("alpha_pct")),
+            _fmt(o.get("max_drawdown_pct")), _fmt(o.get("catalyst_hit"))))
+        if o.get("note"):
+            lines.append("  - note：%s" % _fmt(o.get("note")))
     lines.append("")
     lines.append("## 修订链")
     if not rep["revisions"]:

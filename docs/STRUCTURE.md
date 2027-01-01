@@ -59,7 +59,7 @@ qMemory/
 
 | 层 | 模块 | 依赖方向（只能往下） |
 |---|---|---|
-| 存储 | `store.py` · `util.py` · `config.py` | 最底层：SQLite 十一张表（schema v5）+ 小工具 + 路径约定 |
+| 存储 | `store.py` · `util.py` · `config.py` | 最底层：SQLite 十二张表（schema v6）+ 小工具 + 路径约定 |
 | 星图 | `graph.py` | 只读 store：亮度 / 边权 / 星等 / 星座 / star_map |
 | 回路 | `recall.py` · `embeddings.py` · `feedback.py` · `revise.py` · `verify.py` · `emerge.py` · `review.py` · `impact.py` · `archive.py` | 读写 store；review 是 verdict 唯一入口，impact 管 forward 传播与收口，archive 管保留/软删除，embeddings 管外部向量接口 |
 | 量化 | `score.py` · `audit.py` · `bench.py` · `calibration.py` | 读 store + 回路 |
@@ -69,7 +69,7 @@ qMemory/
 **命名约定**
 
 - 模块：小写单词；一个模块一个职责（新增职责先想能不能进现有模块）
-- 表：`nodes` / `edges` / `uses` / `asserts` / `candidates` / `findings` / `reviews` / `impacts` / `sources` / `evidence` / `meta`
+- 表：`nodes` / `edges` / `uses` / `asserts` / `candidates` / `findings` / `reviews` / `impacts` / `sources` / `evidence` / `outcomes` / `meta`
 - 知识 key：`<域>.<slug>`（如 `inv.pb_percentile`、`learn.spaced_repetition`、`mem.as_of`）
 - 测试：`tests/test_<模块>.py`，类 `Test<主题>`，方法 `test_<行为>`
 - 派生文件（`.qmemory/`、`memory/`、`ui/index.html`、`ledger/index.html`）：永不当真源，可随时重建
@@ -104,7 +104,7 @@ qMemory/
 
 详见 [`tests/README.md`](../tests/README.md)。要点：
 
-- 30 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）+ `README.md` + `js/plugin.test.mjs`
+- 31 个 `test_*.py`（一个模块一个文件）+ `_base.py`（内存库基类）+ `README.md` + `js/plugin.test.mjs`
 - 只跑标准库：`python -m unittest discover -s tests`；`pytest -q` 等价（JS 侧 `node --test`）
 - `test_structure.py` 守的正是本文件的约定：顶层目录、**包顶只有两个入口文件**、`core/` 34 模块、
   `plugin/` 在包内、pyproject entry point、文档齐全、`.gitignore` 覆盖运行期目录、benchmark 三件套在位

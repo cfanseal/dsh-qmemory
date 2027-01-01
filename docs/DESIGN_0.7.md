@@ -53,7 +53,7 @@
 | B9 | DSH 审批拒绝、记忆条、工具注册在实机或可复跑测试中有证据 |
 | B10 | 全套 Python/JS/bench 与 A1–A25 回归通过 |
 
-**0.7.0 落地情况（2026-12-31）**：B1–B8、B10 已实现并验证（0.7 时 206 个 Python 测试；当前已到 246 个、17 个 JS 测试；ruff/mypy/wheel 通过；B9 的实机点击式审批拒绝/记忆条视效待独立验收）。schema v3 → v5，新增 calibration/archive/ledger_ui、来源/证据层；后续 0.8–0.11 已补 MCP、bundle、最小同步+TLS、冲突检测、embedding provider、trail verify、上下文 View/token 预算、DSH 命令、投研证据层、R12 修复及单机多项目/星云管理台，但 8.6 仍待正式审计确认。
+**0.7.0 落地情况（2026-12-31）**：B1–B8、B10 已实现并验证（0.7 时 206 个 Python 测试；当前已到 252 个、17 个 JS 测试；ruff/mypy/wheel 通过；B9 的实机点击式审批拒绝/记忆条视效待独立验收）。schema v3 → v6，新增 calibration/archive/ledger_ui、来源/证据层、结果/复盘层；后续 0.8–0.12 已补 MCP、bundle、最小同步+TLS、冲突检测、embedding provider、trail verify、上下文 View/token 预算、DSH 命令、投研证据层、R12 修复、单机多项目/星云管理台及结果闭环，但 8.6 仍待正式审计确认。
 
 ## 3. 工作顺序
 

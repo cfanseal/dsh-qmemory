@@ -260,6 +260,7 @@ summary{cursor:pointer;font-size:12px;color:#c6d0ff}
       <button class="on" data-tab="dashboard">◈ 总览</button>
       <button data-tab="graph">✦ 星图</button>
       <button data-tab="memory">▦ 记忆库</button>
+      <button data-tab="outcomes">◈ 结果复盘</button>
       <button data-tab="review">◎ 复核</button>
       <button data-tab="sources">⛁ 来源证据</button>
       <button data-tab="spaces">⌘ 项目与共享</button>
@@ -288,6 +289,7 @@ summary{cursor:pointer;font-size:12px;color:#c6d0ff}
           <div class="panel"><h3>最亮的记忆 <small>按亮度排序</small></h3><div id="topNodes"></div></div>
           <div class="panel"><h3>星图健康度 <small>亮度 / 有效边 / 复核</small></h3><div class="health-wrap"><div class="ring" id="healthRing"><b id="healthNum">—</b><span>HEALTH</span></div><div class="health-copy" id="healthCopy"></div></div><div class="section-title">最近采用</div><div id="recentUses"></div></div>
         </div>
+        <div class="panel" style="margin-top:16px"><h3>投研台账体检 <small>证伪 · 证据 · 结果覆盖率</small></h3><div id="ledgerHealth"></div></div>
       </section>
 
       <section id="tab-graph" class="tab">
@@ -296,6 +298,7 @@ summary{cursor:pointer;font-size:12px;color:#c6d0ff}
           <select id="gKind"><option value="">全部 kind</option><option>judgment</option><option>fact</option><option>entity</option><option>opinion</option><option>question</option></select>
           <select id="gScope"><option value="">全部 scope</option></select>
           <select id="gStage"><option value="active">active + settled</option><option value="">全部 stage</option></select>
+          <select id="gLimit"><option value="400">显示 400 节点</option><option value="800">显示 800 节点</option><option value="0">全部节点</option></select>
           <input id="gSearch" type="text" placeholder="高亮 key / claim">
           <button class="btn tiny" id="gZoomIn">＋</button><button class="btn tiny" id="gZoomOut">－</button><button class="btn tiny" id="gFit">适配</button><button class="btn tiny" id="gReheat">重排</button>
           <span class="muted" id="gInfo"></span>
@@ -318,6 +321,28 @@ summary{cursor:pointer;font-size:12px;color:#c6d0ff}
       <section id="tab-review" class="tab">
         <div class="hero"><div><h2>复核<em>队列</em></h2><p>open impacts → 到期断言 → stale 节点 → 孤儿断言。</p></div></div>
         <div class="queue-grid" id="queueGrid"></div>
+      </section>
+
+      <section id="tab-outcomes" class="tab">
+        <div class="hero"><div><h2>结果与<em>复盘</em></h2><p>把一次判断放到时间轴上：收益、基准、alpha、回撤、催化剂与事后说明。</p></div></div>
+        <div class="cards" id="outcomeCards"></div>
+        <div class="panel" style="margin-top:16px;padding:8px 10px"><h3 style="padding:6px 4px 0">结果记录 <small>同 node / horizon / 评估日幂等更新</small></h3><div id="outcomeTable"></div></div>
+        <details><summary>＋ 记录一次结果 / 复盘</summary>
+          <div class="form-grid">
+            <div class="field"><label>node key *</label><input id="outNode" placeholder="thesis.gm"></div>
+            <div class="field"><label>outcome *</label><select id="outValue"><option>hit</option><option>miss</option><option>partial</option><option>neutral</option></select></div>
+            <div class="field"><label>horizon</label><input id="outHorizon" value="1Y"></div>
+            <div class="field"><label>evaluated_at</label><input id="outDate" placeholder="YYYY-MM-DD"></div>
+            <div class="field"><label>return %</label><input id="outReturn" placeholder="12.5"></div>
+            <div class="field"><label>benchmark %</label><input id="outBench" placeholder="5.0"></div>
+            <div class="field"><label>alpha %（可空，自动差）</label><input id="outAlpha" placeholder="7.5"></div>
+            <div class="field"><label>max drawdown %</label><input id="outDrawdown" placeholder="-8.0"></div>
+            <div class="field"><label>catalyst hit</label><select id="outCatalyst"><option value="">未记录</option><option value="true">true</option><option value="false">false</option></select></div>
+            <div class="field"><label>source id（可空）</label><input id="outSource" placeholder="1"></div>
+            <div class="field full"><label>事后说明 note</label><textarea id="outNote"></textarea></div>
+            <div class="field full"><button class="btn primary" id="addOutcomeBtn">写入结果</button></div>
+          </div>
+        </details>
       </section>
 
       <section id="tab-sources" class="tab">
@@ -437,21 +462,29 @@ async function loadSpaces(){
   S.spaces.forEach(x=>{const o=document.createElement("option");o.value=x.key;o.textContent=(x.current?"● ":"")+x.label;sel.appendChild(o)});
   sel.value=chosen.key;setSpace(chosen);
   const c=chosen.counts||{};const h=chosen.health==null?"—":Number(chosen.health).toFixed(2);
-  $("#spaceMeta").textContent="节点 "+(c.nodes||0)+" · 来源 "+(c.sources||0)+" · 健康 "+h;
+  $("#spaceMeta").textContent="节点 "+(c.nodes||0)+" · 证据 "+(c.evidence||0)+" · 结果 "+(c.outcomes||0)+" · 健康 "+h;
   $("#scopeBadge").textContent=chosen.scope_kind||chosen.kind||"project";
 }
 async function loadOverview(){
-  const d=await jget("/api/overview");const c=d.counts||{},h=d.health==null?null:Number(d.health);
+  const [d,m]=await Promise.all([jget("/api/overview"),jget("/api/metrics")]);const c=d.counts||{},h=d.health==null?null:Number(d.health);
   $("#sideVer").textContent="v"+d.version;
   const healthVal=h==null?"—":(h*100).toFixed(0);
   $("#healthNum").textContent=healthVal==="—"?"—":healthVal+"%";
   const ring=$("#healthRing");if(h==null)ring.style.background="rgba(255,255,255,.08)";else ring.style.background="conic-gradient(from 210deg,var(--cyan),var(--violet) "+Math.max(8,Math.min(92,h*100))+"%,rgba(255,255,255,.08) 0)";
   $("#healthCopy").innerHTML="健康度 <strong>"+(h==null?"—":h.toFixed(2))+"</strong><br>节点 <strong>"+c.nodes+"</strong> · 边 <strong>"+c.edges+"</strong><br>来源 <strong>"+(c.sources||0)+"</strong> · 证据 <strong>"+(c.evidence||0)+"</strong><br>到期断言 <strong>"+d.due+"</strong>";
-  const cards=[["节点",c.nodes||0,"记忆总数"],["边",c.edges||0,"关系网络"],["来源",c.sources||0,"sources"],["证据",c.evidence||0,"evidence"],["复核",c.reviews||0,"reviews"],["断言",c.asserts||0,"asserts"],["到期",d.due||0,"需要关注"],["审计发现",c.findings||0,"findings"]];
+  const cards=[["节点",c.nodes||0,"记忆总数"],["边",c.edges||0,"关系网络"],["来源",c.sources||0,"sources"],["证据",c.evidence||0,"evidence"],["结果",c.outcomes||0,"outcomes"],["复核",c.reviews||0,"reviews"],["断言",c.asserts||0,"asserts"],["到期",d.due||0,"需要关注"]];
   $("#statCards").innerHTML=cards.map(x=>'<div class="card"><div class="num">'+esc(x[1])+'</div><div class="lab">'+esc(x[0])+'</div><div class="sub">'+esc(x[2])+'</div></div>').join("");
   $("#topNodes").innerHTML=numTable(d.top||[]);
   $$("#topNodes tr.click").forEach(tr=>tr.onclick=()=>openNode(tr.dataset.key));
   $("#recentUses").innerHTML=(d.recent_uses||[]).map(u=>'<div class="qitem" style="cursor:default"><div class="head"><span>'+esc(u.used_at)+'</span><span>'+esc(u.outcome)+'</span></div><div class="body"><span class="key">'+esc(u.key)+'</span></div></div>').join("")||'<div class="empty">还没有采用记录</div>';
+  const mm=m.metrics||{};
+  const p=v=>v==null?"—":(Number(v)*100).toFixed(1)+"%";
+  const rows=[["证伪条件",mm.falsifier_coverage],["原文证据",mm.evidence_coverage],["结果覆盖",mm.outcome_coverage],["结果命中",mm.outcome_hit_rate]];
+  let lh='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 20px">';
+  for(const [lab,x] of rows){const v=x&&x.value;lh+='<div><div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>'+lab+'</span><span>'+p(v)+'</span></div><div class="bar"><i style="width:'+(v==null?0:Math.max(0,Math.min(100,Math.round(Number(v)*100)))+'%')+'"></i></div></div>'}
+  const alpha=mm.outcome_avg_alpha&&mm.outcome_avg_alpha.value;
+  lh+='<div><div class="muted" style="font-size:11px">平均超额收益</div><div style="font-size:19px;font-weight:700;margin-top:3px">'+(alpha==null?"—":Number(alpha).toFixed(2)+" pp")+'</div></div></div>';
+  $("#ledgerHealth").innerHTML=lh;
 }
 function numTable(rows){if(!rows||!rows.length)return '<div class="empty">还没有节点</div>';let h='<table><tr><th>key</th><th>kind</th><th>verdict</th><th>亮度</th><th>标题</th></tr>';rows.forEach(n=>{h+='<tr class="click" data-key="'+esc(n.key)+'"><td><span class="key">'+esc(n.key)+'</span></td><td>'+kindChip(n.kind)+'</td><td>'+verdictChip(n.verdict)+'</td><td><div class="bar"><i style="width:'+Math.round((n.brightness||0)*100)+'%"></i></div><span class="muted">'+Number(n.brightness||0).toFixed(2)+'</span></td><td>'+esc((n.title||n.claim||"").slice(0,70))+'</td></tr>'});return h+'</table>'}
 function kindChip(k){const c={judgment:"cyan",fact:"green",entity:"",opinion:"amber",question:"pink"}[k]||"";return '<span class="chip '+c+'">'+esc(k||"—")+'</span>'}
@@ -478,6 +511,21 @@ async function loadReview(){
   g.innerHTML=parts.join("");
   g.querySelectorAll(".qitem").forEach(el=>el.onclick=()=>{if(el.dataset.key)openNode(el.dataset.key)});
 }
+async function loadOutcomes(){
+  const [rows,m]=await Promise.all([jget("/api/outcomes",{limit:500}),jget("/api/metrics")]);
+  const mm=m.metrics||{};
+  const n=(rows||[]).length;
+  const hit=(rows||[]).filter(r=>r.outcome==="hit").length;
+  const alphas=(rows||[]).filter(r=>r.alpha_pct!=null).map(r=>Number(r.alpha_pct));
+  const avgAlpha=alphas.length?alphas.reduce((a,b)=>a+b,0)/alphas.length:null;
+  const cov=mm.outcome_coverage&&mm.outcome_coverage.value;
+  $("#outcomeCards").innerHTML=[["评估",n,"outcomes"],["命中",n?((hit/n)*100).toFixed(0)+"%":"—","hit / all"],["结果覆盖",cov==null?"—":(cov*100).toFixed(0)+"%","judgment nodes"],["平均 alpha",avgAlpha==null?"—":avgAlpha.toFixed(2)+" pp","evaluated"]].map(x=>'<div class="card"><div class="num">'+esc(x[1])+'</div><div class="lab">'+esc(x[0])+'</div><div class="sub">'+esc(x[2])+'</div></div>').join("");
+  if(!n){$("#outcomeTable").innerHTML='<div class="empty">还没有结果记录</div>';return}
+  let h='<table><thead><tr><th>node</th><th>horizon</th><th>evaluated</th><th>outcome</th><th>return</th><th>bench</th><th>alpha</th><th>drawdown</th><th>catalyst</th><th>note</th></tr></thead><tbody>';
+  (rows||[]).forEach(o=>{h+='<tr class="click" data-key="'+esc(o.node_key)+'"><td><span class="key">'+esc(o.node_key)+'</span></td><td>'+esc(o.horizon||"—")+'</td><td>'+esc(o.evaluated_at||"—")+'</td><td><span class="chip '+(o.outcome==="hit"?"green":(o.outcome==="miss"?"red":"amber"))+'">'+esc(o.outcome)+'</span></td><td>'+(o.return_pct==null?"—":Number(o.return_pct).toFixed(2))+'</td><td>'+(o.benchmark_return_pct==null?"—":Number(o.benchmark_return_pct).toFixed(2))+'</td><td>'+(o.alpha_pct==null?"—":Number(o.alpha_pct).toFixed(2))+'</td><td>'+(o.max_drawdown_pct==null?"—":Number(o.max_drawdown_pct).toFixed(2))+'</td><td>'+(o.catalyst_hit==null?"—":(o.catalyst_hit?"true":"false"))+'</td><td class="claim">'+esc(o.note||"")+'</td></tr>'});
+  $("#outcomeTable").innerHTML=h+'</tbody></table>';
+  $$("#outcomeTable tr.click").forEach(tr=>tr.onclick=()=>openNode(tr.dataset.key));
+}
 function queueBox(title,rows,render,keyOf){let h='<div class="panel"><h3>'+esc(title)+' <small>'+rows.length+'</small></h3>';if(!rows.length)return h+'<div class="empty">清空</div></div>';rows.forEach(x=>{const k=keyOf(x);h+='<div class="qitem" '+(k?'data-key="'+esc(k)+'"':'')+'>'+render(x)+'</div>'});return h+'</div>'}
 async function loadSources(){
   const [s,e]=await Promise.all([jget("/api/sources"),jget("/api/evidence")]);
@@ -496,7 +544,7 @@ function switchTab(tab){
   S.tab=tab;$$(".nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
   $$(".tab").forEach(x=>x.classList.remove("on"));$("#tab-"+tab).classList.add("on");
   if(tab==="graph"){loadGraph()}else{stopGraph()}
-  if(tab==="dashboard")loadOverview();if(tab==="memory")loadMemory();if(tab==="review")loadReview();if(tab==="sources")loadSources();if(tab==="spaces")loadSpacesPage();if(tab==="system")loadSystem();
+  if(tab==="dashboard")loadOverview();if(tab==="memory")loadMemory();if(tab==="outcomes")loadOutcomes();if(tab==="review")loadReview();if(tab==="sources")loadSources();if(tab==="spaces")loadSpacesPage();if(tab==="system")loadSystem();
 }
 async function loadSystem(){const s=await jget("/api/system");$("#systemInfo").textContent=JSON.stringify(s,null,2)}
 function canvasSize(){const c=$("#graph"),r=c.getBoundingClientRect();return {w:r.width||900,h:r.height||540}}
@@ -515,7 +563,7 @@ function applyGraphFilters(){
   const by=new Map(nodes.map(n=>[n.key,n]));edges.forEach(e=>{e.s=by.get(e.a);e.t=by.get(e.b)});
   G.r={nodes:nodes,edges:edges};G.alpha=.9;if(!G.fitted)fitGraph();updateGInfo();render()
 }
-function updateGInfo(){const el=$("#gInfo");if(!el||!G.r)return;el.textContent="节点 "+G.r.nodes.length+" · 边 "+G.r.edges.length+" · 缩放 "+G.v.k.toFixed(2)+"×"}
+function updateGInfo(){const el=$("#gInfo");if(!el||!G.r)return;const total=G.data&&G.data.total_nodes?G.data.total_nodes:G.r.nodes.length;el.textContent="节点 "+G.r.nodes.length+(total>G.r.nodes.length?" / "+total:"")+" · 边 "+G.r.edges.length+" · 缩放 "+G.v.k.toFixed(2)+"×"}
 function fitGraph(){if(!G.r||!G.r.nodes.length)return;const s=canvasSize(),xs=G.r.nodes.map(n=>n.x),ys=G.r.nodes.map(n=>n.y);const minx=Math.min.apply(null,xs),maxx=Math.max.apply(null,xs),miny=Math.min.apply(null,ys),maxy=Math.max.apply(null,ys);const w=Math.max(80,maxx-minx),h=Math.max(80,maxy-miny);G.v.k=Math.max(.25,Math.min(2,Math.min((s.w-120)/w,(s.h-120)/h)));G.v.tx=s.w/2-(minx+maxx)/2*G.v.k;G.v.ty=s.h/2-(miny+maxy)/2*G.v.k;G.fitted=true;updateGInfo()}
 function stepSim(){if(!G.r)return;const N=G.r.nodes,E=G.r.edges,a0=G.alpha;for(let i=0;i<N.length;i++){const a=N[i];for(let j=i+1;j<N.length;j++){const b=N[j];let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy;if(d2<1)d2=1;if(d2>60000)continue;const d=Math.sqrt(d2),f=Math.min(2200/d2,5)*a0;dx/=d;dy/=d;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f}}for(const e of E){const a=e.s,b=e.t;let dx=b.x-a.x,dy=b.y-a.y;const d=Math.sqrt(dx*dx+dy*dy)+.01,L=90-Math.min(40,(e.weight||0)*30),f=(d-L)*.02*a0;dx/=d;dy/=d;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f}for(const a of N){a.vx-=.0015*a.x*a0;a.vy-=.0015*a.y*a0;a.vx*=.84;a.vy*=.84;a.x+=a.vx;a.y+=a.vy}G.alpha=Math.max(0,a0*.992-.0004)}
 function render(){if(!G.r)return;const gz=gresize(),c=$("#graph"),ctx=c.getContext("2d"),dpr=gz.dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,gz.w,gz.h);const focus=G.sel||G.hover;let fset=null;if(focus){fset=new Set([focus]);for(const e of G.r.edges){if(e.a===focus)fset.add(e.b);if(e.b===focus)fset.add(e.a)}}
@@ -537,7 +585,7 @@ function bindGraph(){const c=$("#graph");if(c.dataset.bound==="1")return;c.datas
 function graphLoop(){if(!G.active)return;if(G.alpha>.01)stepSim();render();G.raf=requestAnimationFrame(graphLoop)}
 function startGraph(){if(G.active)return;G.active=true;G.raf=requestAnimationFrame(graphLoop)}
 function stopGraph(){G.active=false;if(G.raf)cancelAnimationFrame(G.raf)}
-async function loadGraph(){G.data=await jget("/api/graph");const scopes=[...new Set((G.data.nodes||[]).map(n=>n.scope||"default"))].sort();const sel=$("#gScope");sel.innerHTML='<option value="">全部 scope</option>'+scopes.map(s=>'<option>'+esc(s)+'</option>').join("");bindGraph();applyGraphFilters();startGraph()}
+async function loadGraph(){const lim=$("#gLimit")?$("#gLimit").value:"400";G.data=await jget("/api/graph",{limit:lim});const scopes=[...new Set((G.data.nodes||[]).map(n=>n.scope||"default"))].sort();const sel=$("#gScope");sel.innerHTML='<option value="">全部 scope</option>'+scopes.map(s=>'<option>'+esc(s)+'</option>').join("");bindGraph();applyGraphFilters();startGraph()}
 async function openNode(key){
   const d=await jget("/api/node",{key:key});if(!d||d.error){toast("节点不存在");return}S.detail=d;const n=d.node;
   $("#drawerTitle").innerHTML='<span class="key">'+esc(n.key)+'</span> '+esc(n.title||"");$("#drawer").classList.add("on");$("#drawerScrim").classList.add("on");
@@ -554,6 +602,7 @@ async function openNode(key){
   h+='<dl class="kv"><dt>title</dt><dd>'+esc(n.title||"—")+'</dd><dt>kind / scope</dt><dd>'+esc(n.kind)+' / '+esc(n.scope||"project")+'</dd><dt>as_of</dt><dd>'+esc(n.as_of||"—")+'</dd><dt>falsified_by</dt><dd>'+esc(n.falsified_by||"—")+'</dd><dt>confidence</dt><dd>'+esc(n.confidence==null?"—":Number(n.confidence).toFixed(2))+'</dd><dt>亮度 / hits</dt><dd>'+Number(n.brightness||0).toFixed(2)+' / '+esc(n.hits)+' shown '+esc(n.shown)+'</dd><dt>tags / trigger</dt><dd>'+esc(n.tags||"—")+' / '+esc(n.trigger||"—")+'</dd>'+(n.origin?'<dt>origin</dt><dd>'+esc(n.origin)+'</dd>':'')+'</dl>';
   if(n.body)h+='<div class="section-title">正文</div><div class="blockquote">'+esc(n.body)+'</div>';
   h+='<div class="section-title">证据 '+(d.evidence||[]).length+'</div>';if(!(d.evidence||[]).length)h+='<div class="empty">还没有证据</div>';else h+='<div class="panel" style="padding:8px 10px"><table><tr><th>来源</th><th>stance</th><th>quote</th><th>locator</th><th>weight</th></tr>'+(d.evidence||[]).map(e=>'<tr><td><b>'+esc(e.source_title||("#"+e.source_id))+'</b><br><span class="muted">'+esc(e.source_kind||"")+' / '+esc(e.source_grade||"")+'</span></td><td><span class="chip">'+esc(e.stance)+'</span></td><td class="claim">'+esc(e.quote||"")+'</td><td>'+esc(e.locator||"—")+'</td><td>'+Number(e.weight||0).toFixed(2)+'</td></tr>').join("")+'</table></div>';
+  if((d.outcomes||[]).length)h+='<div class="section-title">结果 '+(d.outcomes||[]).length+'</div>'+(d.outcomes||[]).map(o=>'<div class="qitem" style="cursor:default"><div class="head"><span>'+esc(o.horizon)+' · '+esc(o.evaluated_at)+'</span><span>'+esc(o.outcome)+'</span></div><div class="body">ret '+(o.return_pct==null?"—":Number(o.return_pct).toFixed(2))+'% · alpha '+(o.alpha_pct==null?"—":Number(o.alpha_pct).toFixed(2))+'pp'+(o.note?'<br><span class="muted">'+esc(o.note)+'</span>':'')+'</div></div>').join("");
   if((d.sources||[]).length){h+='<div class="section-title">来源原文</div>';h+=(d.sources||[]).map(s=>'<details><summary>'+esc(s.title)+' <span class="muted">'+esc(s.kind)+' / '+esc(s.grade)+'</span></summary><div class="meta">'+esc(s.publisher||"")+' · '+esc(s.url||"")+'</div><div class="blockquote">'+esc(s.content||"（无正文）")+'</div></details>').join("")}
   if((d.edges||[]).length)h+='<div class="section-title">边 '+(d.edges||[]).length+'</div>'+(d.edges||[]).map(e=>'<div class="qitem" data-key="'+esc(e.a===key?e.b:e.a)+'"><div class="head"><span>'+esc(e.rel)+' '+esc(e.kind4)+'</span><span>w '+Number(e.weight||0).toFixed(2)+'</span></div><div class="body">'+esc(e.a===key?"→ "+e.b:"← "+e.a)+'</div></div>').join("");
   if((d.asserts||[]).length)h+='<div class="section-title">断言 '+(d.asserts||[]).length+'</div>'+(d.asserts||[]).map(a=>'<div class="qitem" style="cursor:default"><div class="head"><span>#'+esc(a.id)+'</span><span>'+esc(a.status)+'</span></div><div class="body">'+esc(a.text)+'<br><span class="muted">due '+esc(a.due||"—")+'</span></div></div>').join("");
@@ -596,6 +645,10 @@ async function addEvidence(){
   const b={node:$("#evNode").value,source:$("#evSource").value,stance:$("#evStance").value,locator:$("#evLocator").value,weight:$("#evWeight").value||null,note:$("#evNote").value,quote:$("#evQuote").value};
   if(!b.node.trim()||!b.source.trim()||!b.quote.trim()){toast("node / source / quote 必填");return}const r=await jpost("/api/evidence/add",b);if(!r.ok){toast("失败："+(r.error||"unknown"));return}toast("证据 #"+r.id+(r.created?" 已绑定":" 已更新"));await loadSources();
 }
+async function addOutcome(){
+  const b={node:$("#outNode").value.trim(),outcome:$("#outValue").value,horizon:$("#outHorizon").value||"1Y",evaluated_at:$("#outDate").value||null,return_pct:$("#outReturn").value||null,benchmark_return_pct:$("#outBench").value||null,alpha_pct:$("#outAlpha").value||null,max_drawdown_pct:$("#outDrawdown").value||null,catalyst_hit:($("#outCatalyst").value===""?null:($("#outCatalyst").value==="true")),note:$("#outNote").value||"",source_id:$("#outSource").value||null};
+  if(!b.node){toast("node 不能为空");return}const r=await jpost("/api/outcome/add",b);if(!r.ok){toast("失败："+(r.error||"unknown"));return}toast("结果 #"+r.id+(r.created?" 已写入":" 已更新"));await loadOutcomes();loadSpaces();
+}
 async function addProject(){const p=$("#projPath").value.trim();if(!p){toast("请输入项目目录");return}const r=await jpost("/api/projects/add",{path:p,title:$("#projTitle").value||null});if(!r.ok){toast("失败："+(r.error||"unknown"));return}toast("已注册 "+r.project.title);$("#projPath").value="";await loadSpaces();loadSpacesPage()}
 function globalSearch(){const q=$("#globalSearch").value.trim();if(!q)return;$("#mSearch").value=q;switchTab("memory");loadMemory()}
 $$(".nav button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
@@ -605,7 +658,8 @@ $("#globalSearch").addEventListener("keydown",e=>{if(e.key==="Enter")globalSearc
 $("#addBtn").onclick=openAdd;$("#cancelAdd").onclick=closeAdd;$("#addScrim").onclick=closeAdd;$("#saveAdd").onclick=saveAdd;
 $("#mSearch").oninput=loadMemory;$("#mKind").onchange=loadMemory;$("#mStage").onchange=loadMemory;$("#mVerdict").onchange=loadMemory;
 $("#gZoomIn").onclick=()=>{G.v.k=Math.min(6,G.v.k*1.25);render()};$("#gZoomOut").onclick=()=>{G.v.k=Math.max(.2,G.v.k*.8);render()};$("#gFit").onclick=()=>{fitGraph();render()};$("#gReheat").onclick=()=>{G.alpha=1};
-$("#addSourceBtn").onclick=addSource;$("#addEvidenceBtn").onclick=addEvidence;$("#addProjectBtn").onclick=addProject;
+$("#addSourceBtn").onclick=addSource;$("#addEvidenceBtn").onclick=addEvidence;$("#addProjectBtn").onclick=addProject;$("#addOutcomeBtn").onclick=addOutcome;
+$("#gLimit").onchange=()=>loadGraph();
 $("#drawerClose").onclick=closeDrawer;$("#drawerScrim").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeDrawer();closeAdd()}});
 if(READONLY){$("#addBtn").style.display="none";$("#roBadge").style.display="inline-flex"}

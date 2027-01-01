@@ -84,6 +84,12 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
         e.get("stance"), e.get("weight"), e.get("locator"), e.get("quote"),
         e.get("note"), e.get("created_at"),
     ] for e in rep.get("evidence") or []]
+    outcome_rows = [[
+        o.get("id"), o.get("node_key"), o.get("horizon"), o.get("evaluated_at"),
+        o.get("outcome"), o.get("return_pct"), o.get("benchmark_return_pct"),
+        o.get("alpha_pct"), o.get("max_drawdown_pct"), o.get("catalyst_hit"),
+        o.get("note"),
+    ] for o in rep.get("outcomes") or []]
     open_rows = [[
         i.get("id"), i.get("source_key"), i.get("target_key"), i.get("reason"),
         i.get("depth"), _path(i.get("path")), i.get("source_ref"), i.get("created_at"),
@@ -106,6 +112,7 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
         ("节点", rep["counts"]["nodes"]), ("复核", rep["counts"]["reviews"]),
         ("断言", rep["counts"]["asserts"]), ("影响", rep["counts"]["impacts"]),
         ("来源", rep["counts"].get("sources", 0)), ("证据", rep["counts"].get("evidence", 0)),
+        ("结果", rep["counts"].get("outcomes", 0)),
         ("队列", q["counts"]["total"]), ("未收口影响", q["counts"]["open_impacts"]),
         ("Brier", "—" if cal["brier"] is None else "%.3f" % cal["brier"]),
         ("校准样本", cal["n"]),
@@ -140,6 +147,10 @@ def render_html(store, title: str = "qMemory · 判断台账") -> str:
         ("证据（evidence）", "evidence", _table(
             ["id", "node", "source_id", "source_title", "stance", "weight", "locator",
              "quote", "note", "created"], evidence_rows)),
+        ("结果（outcomes）", "outcomes", _table(
+            ["id", "node", "horizon", "evaluated_at", "outcome", "return_pct",
+             "benchmark_pct", "alpha_pct", "drawdown_pct", "catalyst_hit", "note"],
+            outcome_rows)),
         ("采用（uses）", "uses", _table(
             ["id", "key", "outcome", "right", "purpose", "used_at"], use_rows)),
         ("修订链", "revisions", _table(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-qmemory"
-version = "0.11.1"
+version = "0.12.0"
 description = "dsh-qMemory: a self-verifying, quantifiable memory star-map for project-scoped knowledge (investment research / learning / creative work)"
 readme = "README.md"
 requires-python = ">=3.11"

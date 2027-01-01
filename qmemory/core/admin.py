@@ -177,7 +177,9 @@ class Handler(BaseHTTPRequestHandler):
                 if st is None:
                     return self._json(404, {"error": "unknown space"})
                 try:
-                    return self._json(200, graph.star_map(st))
+                    lim = int((qs.get("limit") or ["600"])[0] or 600)
+                    return self._json(200, graph.star_map(
+                        st, max_nodes=(lim if lim > 0 else None)))
                 finally:
                     st.close()
             if u.path == "/api/search":
@@ -251,6 +253,17 @@ class Handler(BaseHTTPRequestHandler):
                         limit=int((qs.get("limit") or ["500"])[0])))
                 finally:
                     st.close()
+            if u.path == "/api/outcomes":
+                st = self._read_store(qs)
+                if st is None:
+                    return self._json(404, {"error": "unknown space"})
+                try:
+                    return self._json(200, st.outcome_list(
+                        node_key=(qs.get("node") or [None])[0],
+                        horizon=(qs.get("horizon") or [None])[0],
+                        limit=int((qs.get("limit") or ["500"])[0])))
+                finally:
+                    st.close()
             if u.path == "/api/projects":
                 return self._json(200, scopes.list_projects())
             if u.path == "/api/spaces":
@@ -291,6 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             "impacts": imps,
             "evidence": evs,
             "sources": list(src.values()),
+            "outcomes": st.outcome_list(node_key=key, limit=500),
         }
 
     def _node_list(self, st: Store, qs) -> list[dict]:
@@ -584,6 +598,26 @@ class Handler(BaseHTTPRequestHandler):
                              node=body.get("node"))
                 return self._json(200, {"ok": True, "id": eid, "created": created,
                                         "evidence": use.evidence_get(eid)})
+            finally:
+                if own:
+                    use.close()
+        if path == "/api/outcome/add":
+            use, own, _scope = target()
+            try:
+                oid, created = use.outcome_add(
+                    body.get("node") or "", outcome=body.get("outcome") or "",
+                    horizon=body.get("horizon") or "1Y",
+                    evaluated_at=body.get("evaluated_at") or None,
+                    return_pct=body.get("return_pct"),
+                    benchmark_return_pct=body.get("benchmark_return_pct"),
+                    alpha_pct=body.get("alpha_pct"),
+                    max_drawdown_pct=body.get("max_drawdown_pct"),
+                    catalyst_hit=body.get("catalyst_hit"),
+                    note=body.get("note") or "", source_id=body.get("source_id"))
+                trail.append(use.path, "admin.outcome.add", id=oid,
+                             node=body.get("node"), outcome=body.get("outcome"))
+                return self._json(200, {"ok": True, "id": oid, "created": created,
+                                        "outcome": use.outcome_get(oid)})
             finally:
                 if own:
                     use.close()

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""量化：6 个可复跑指标 + 星图健康度。
+"""量化：16 个可复跑指标 + 星图健康度。
 
 每个指标都自带口径公式（METRICS[...]["formula"]）—— 防止「两套口径」：
 一个数字只有一处算得出来，写进报告时把公式一起带上。
@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date
 
 from . import feedback, verify
+from .store import OUTCOME_VALUES
 from .util import to_date
 
 DEFAULT_TTL_DAYS = 90
@@ -68,6 +69,23 @@ METRICS = {
         "formula": "取当前 verdict∈{supported,falsified} 节点最近一条带 confidence_after 的 supported/falsified review：mean((confidence_after - outcome)^2)，outcome=supported 1 / falsified 0；无样本→None；越低越好",
         "kind": "score",
     },
+    "evidence_coverage": {
+        "label": "证据覆盖率",
+        "formula": "active/settled judgment 节点中至少绑定一条 evidence 的数 / active/settled judgment 节点数",
+    },
+    "outcome_coverage": {
+        "label": "结果覆盖率",
+        "formula": "active/settled judgment 节点中至少有一条 outcome 的数 / active/settled judgment 节点数",
+    },
+    "outcome_hit_rate": {
+        "label": "结果命中率",
+        "formula": "outcome='hit' 的评估数 / 全部 outcome 评估数（无评估→None）",
+    },
+    "outcome_avg_alpha": {
+        "label": "平均超额收益",
+        "formula": "outcomes.alpha_pct 非空值的平均值（百分点；无样本→None）",
+        "kind": "score",
+    },
 }
 
 STAR_HEALTH_FORMULA = (
@@ -99,6 +117,14 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
         1 for a in on_time_asserts
         if str(a.get("judged_at") or "")[:10] and str(a["judged_at"])[:10] <= str(a["due"])
     )
+    evidence_keys = {
+        r[0] for r in store.conn.execute("SELECT DISTINCT node_key FROM evidence").fetchall()}
+    outcome_rows = [dict(r) for r in store.conn.execute(
+        "SELECT * FROM outcomes").fetchall()]
+    outcome_keys = {r["node_key"] for r in outcome_rows}
+    outcomes_in_set = [r for r in outcome_rows if r.get("outcome") in OUTCOME_VALUES]
+    alphas = [float(r["alpha_pct"]) for r in outcome_rows
+              if r.get("alpha_pct") is not None]
     try:
         from . import review as review_mod
         queue = review_mod.review_queue(store, today=t)
@@ -138,6 +164,16 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
         "open_impact_count": open_impacts,
         "overdue_review_count": overdue_count,
         "confidence_brier": cal.get("brier"),
+        "evidence_coverage": (
+            (sum(1 for n in judgments if n["key"] in evidence_keys) / len(judgments))
+            if judgments else None),
+        "outcome_coverage": (
+            (sum(1 for n in judgments if n["key"] in outcome_keys) / len(judgments))
+            if judgments else None),
+        "outcome_hit_rate": (
+            (sum(1 for r in outcomes_in_set if r.get("outcome") == "hit")
+             / len(outcomes_in_set)) if outcomes_in_set else None),
+        "outcome_avg_alpha": (sum(alphas) / len(alphas)) if alphas else None,
         "_detail": {
             "judgments": fb["judgments"],
             "adopted_nodes": fb["adopted_nodes"],
@@ -160,6 +196,11 @@ def metrics(store, today=None, ttl_days: int = DEFAULT_TTL_DAYS) -> dict:
             "calibration_ece": cal.get("ece"),
             "calibration_avg_confidence": cal.get("avg_confidence"),
             "calibration_outcome_rate": cal.get("outcome_rate"),
+            "judgments_with_evidence": sum(1 for n in judgments if n["key"] in evidence_keys),
+            "judgments_with_outcome": sum(1 for n in judgments if n["key"] in outcome_keys),
+            "outcomes": len(outcome_rows),
+            "outcome_hits": sum(1 for r in outcomes_in_set if r.get("outcome") == "hit"),
+            "outcome_alpha_n": len(alphas),
         },
     }
 
