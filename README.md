@@ -452,7 +452,8 @@ qMemory/
 - **0.10.1**：R12 修复 —— reopen 不带 assert 时重置该节点 false 断言；delete 的 `archive_reason` 带 `deleted:` 标记；source/evidence 改自然键并部分 upsert；export/import 保留证据层（md 证据段 + JSONL sidecar）
 - **0.11.0**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
 - **0.11.1**：管理台换用 `docs/index.html` 同款星座 logo，并加 favicon
-- **0.12.0（当前）**：投研结果/复盘闭环 —— schema v6 `outcomes`、收益率/基准/alpha/回撤/催化剂、4 个证据/结果指标、结果页签与管理台体检、本地 HTTP `QMemoryClient`、检索分词缓存、大星图节点上限
+- **0.12.0**：投研结果/复盘闭环 —— schema v6 `outcomes`、收益率/基准/alpha/回撤/催化剂、4 个证据/结果指标、结果页签与管理台体检、本地 HTTP `QMemoryClient`、检索分词缓存、大星图节点上限
+- **0.12.1（当前）**：星图交互修复 —— 点空白/按 Esc/按钮清除高亮；节点拖拽固定点生效，边随节点拉长
 - **1.0（计划）**：文档/块/向量仓库、lead engine、结果/复盘闭环、完整本机页面、星等/衰减时间轴回放
 
 ---

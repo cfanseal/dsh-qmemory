@@ -47,7 +47,7 @@
 | 工具/自动化 | 记忆工具、摘要/去重、后台复盘、技能自进化与回测 | CLI + `qmemory serve` 管理台；没有注册 DSH 记忆工具、自动采集或技能复盘 |
 | 验证/治理 | 记忆写入、修订、技能回测；没有以“可证伪”为核心的节点级闭环 | 必填 `as_of` + `falsified_by`、verdict、复核状态机与 reopen、到期断言、forward 影响传播与人工收口、revise/supersedes、shown≠use、16 指标 + Brier 校准、outcomes 结果/复盘、归档/软删除、审计报告 |
 | 扩展/同步 | 8 个 Provider、策略组合、Git 同步/核对、ZIP 备份、技能市场、SDK | 边界内不做同步/多 Provider；单一 SQLite、零第三方运行时依赖 |
-| 分发/成熟度 | npm 1.0.12、插件市场、完整 UI、团队与发布节奏 | 本地 link 安装、单作者、版本 0.12.0；判断台账、DSH tools/审批/命令、完整台账页、MCP/bundle、sources/evidence、自然键 upsert、公开 SDK/HTTP Client、本机项目注册/显式共享、深色星云管理台、结果复盘 |
+| 分发/成熟度 | npm 1.0.12、插件市场、完整 UI、团队与发布节奏 | 本地 link 安装、单作者、版本 0.12.1；判断台账、DSH tools/审批/命令、完整台账页、MCP/bundle、sources/evidence、自然键 upsert、公开 SDK/HTTP Client、本机项目注册/显式共享、深色星云管理台、结果复盘 |
 | 工程证据 | 公开仓库有 `verify`、类型检查、单测与 e2e 验证脚本；npm 包 97 文件、2.85MB（未压缩） | 252 Python 测试 + 17 JS 测试；bench 36 题 recall@1/3 100%，hard 10 题 recall@1 90% / recall@3 100% / MRR 0.950（自带回归集） |
 | 最适合 | 想让 DSH 原生拥有分层、可见、可扩展、可同步记忆的用户 | 做研究/学习/投研笔记，要求结论可证伪、可修订、可审计、可量化的人 |
 
