@@ -92,6 +92,8 @@ class TestRepoLayout(unittest.TestCase):
         txt = Path(ROOT, "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("qmemory.core.cli:main", txt)
         self.assertIn('"qmemory.core"', txt)
+        self.assertIn('"qmemory.demo"', txt)
+        self.assertIn('"*.sql"', txt)
 
     def test_tests_dir_has_cases(self):
         files = sorted(Path(ROOT, "tests").glob("test_*.py"))
@@ -103,7 +105,7 @@ class TestRepoLayout(unittest.TestCase):
         for f in ("DESIGN.md", "METRICS.md", "COMPARISON.md", "STRUCTURE.md",
                   "BENCHMARK.md", "BENCHMARK_hard.md",
                   "DESIGN_SCOPES.md", "DESIGN_SCOPES_PLUS.md", "DESIGN_ADMIN_UI.md",
-                  "API.md", "DESIGN_0.12.md"):
+                  "API.md", "DESIGN_0.12.md", "DEMO.md"):
             self.assertTrue(Path(ROOT, "docs", f).is_file(), "缺少文档：%s" % f)
 
     def test_runtime_dirs_gitignored(self):

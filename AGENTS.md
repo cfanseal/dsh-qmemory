@@ -30,6 +30,7 @@
 | 结果/复盘 | `qmemory outcome add KEY --outcome hit\|miss\|partial\|neutral --horizon 1Y --return-pct 12.5 --benchmark-pct 5` ｜ `outcome list` |
 | 多项目 | `qmemory projects` ｜ `qmemory promote KEY --to shared\|profile`（带来源/证据） |
 | 可视化 | `qmemory serve --open`（深色星云管理台；DB 直读） |
+| 看 Demo | `qmemory demo`（包内脱敏 SQL → 独立 `~/.qmemory/demo/demo.db`；`--prepare-only` / `--reset` / `--stop`） |
 | 回忆 | `qmemory search "…"` ／ `qmemory gate "…"` |
 | 连边 | `qmemory link A B --rel supports --strength 3` |
 | 修订 | `qmemory revise K --new-claim "…" --note "…"` |

@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dsh-qMemory — 会自我校验、可量化的记忆星图</title>
-<meta name="description" content="dsh-qMemory：面向项目内记忆管理的本地优先记忆层。SQLite 单一真源、0 第三方依赖；知识星图、四层域跨项目共享、11 个量化指标、判断台账、验证闭环、本地管理台。">
+<meta name="description" content="dsh-qMemory：本地优先的项目记忆星图。SQLite 单一真源、0 第三方依赖；16 个量化指标、证据层、结果复盘、四层域与深色星云管理台；qmemory demo 一条命令加载脱敏示例库。">
 <meta property="og:title" content="dsh-qMemory — 会自我校验、可量化的记忆星图">
-<meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。">
+<meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。16 指标、证据/结果闭环、深色管理台与脱敏 Demo。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://github.com/cfanseal/dsh-qmemory">
+<meta property="og:image" content="https://cfanseal.github.io/dsh-qmemory/screenshots/console-demo-1.0.png">
+<meta property="og:image:alt" content="qMemory 1.0 深色星云管理台：89 节点 Demo 总览">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b18'/%3E%3Cpath d='M8 21L15 9l9 7' fill='none' stroke='%238b7cff' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='8' cy='21' r='2.6' fill='%238b7cff'/%3E%3Ccircle cx='15' cy='9' r='3' fill='%233fd0c9'/%3E%3Ccircle cx='24' cy='16' r='2.6' fill='%23f2c66d'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -122,6 +125,10 @@ pre.code .g{color:#3fd0c9}
 pre.code .o{color:#f2c66d}
 
 .two{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+.shots{display:grid;grid-template-columns:1.1fr .9fr;gap:16px;align-items:start;margin-top:18px}
+.shot{margin:0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--panel)}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{padding:10px 14px;font-size:12.5px;color:var(--ink3);border-top:1px solid var(--line)}
 .panel{border:1px solid var(--line);border-radius:var(--radius);padding:22px;background:rgba(12,18,36,.68)}
 .panel h3{margin:0 0 4px;font-size:16px}
 .panel .note{color:var(--ink3);font-size:13px;margin:0 0 14px}
@@ -203,6 +210,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
 @media (max-width:900px){
   .navlinks{display:none}
   .two{grid-template-columns:1fr}
+  .shots{grid-template-columns:1fr}
   .flow{grid-template-columns:1fr 1fr}
   .bench{grid-template-columns:1fr}
   .domgrid{grid-template-columns:1fr 1fr}
@@ -239,15 +247,18 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       </svg>
     </span>
     <span>qMemory</span>
-    <span class="ver">v0.12.1</span>
+    <span class="ver">v1.0.0</span>
   </a>
   <nav class="navlinks" aria-label="页内导航">
     <a href="#why">为什么</a>
     <a href="#loops">回路</a>
+    <a href="#evidence">证据</a>
     <a href="#scopes">多域</a>
     <a href="#starmap">星图</a>
+    <a href="#console">管理台</a>
     <a href="#metrics">指标</a>
     <a href="#bench">基准</a>
+    <a href="#demo">Demo</a>
     <a href="#start">快速开始</a>
     <a href="#faq">FAQ</a>
   </nav>
@@ -260,34 +271,58 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <span class="chip">Python ≥ 3.11</span>
       <span class="chip">SQLite 单一真源</span>
       <span class="chip">0 第三方依赖</span>
+      <span class="chip">schema v6 · 12 表</span>
       <span class="chip">MIT</span>
     </div>
     <h1 id="hero-title">会自我校验、<br>可量化的<span class="grad">记忆星图</span></h1>
-    <p class="lede">dsh-qMemory 是面向「项目内记忆管理」的本地优先记忆层。让每条知识带上时效与证伪条件，让检索、采用、修订、验证形成闭环，并把每个数字算得出来、点得开。<strong>四层域</strong>（project / harness / shared / profile）让一个项目一条记忆线，又能跨项目共享个人偏好与团队共识。</p>
+    <p class="lede">dsh-qMemory 是面向「项目内记忆管理」的本地优先记忆层。让每条知识带上时效与证伪条件，让检索、采用、修订、验证、<strong>证据</strong>与<strong>结果复盘</strong>形成闭环，并把每个数字算得出来、点得开。<strong>四层域</strong>（project / harness / shared / profile）让一个项目一条记忆线，又能跨项目共享个人偏好与团队共识；深色星云管理台直接读本地 SQLite。</p>
 
     <div class="cmd" role="group" aria-label="安装命令">
       <span class="prompt">$</span>
-      <code>python -m pip install -e . &amp;&amp; qmemory init</code>
-      <button class="copy" type="button" data-copy="python -m pip install -e . &amp;&amp; qmemory init">复制</button>
+      <code>python -m pip install -e . &amp;&amp; qmemory demo</code>
+      <button class="copy" type="button" data-copy="python -m pip install -e . &amp;&amp; qmemory demo">复制</button>
     </div>
 
     <div class="cta">
       <a class="btn primary" href="https://github.com/cfanseal/dsh-qmemory" target="_blank" rel="noopener">在 GitHub 查看 ↗</a>
-      <a class="btn ghost" href="#loops">先看它怎么运转 →</a>
+      <a class="btn ghost" href="#demo">30 秒看 Demo →</a>
     </div>
 
     <dl class="kpis">
-      <div><dt>单元测试</dt><dd>150<small> passed</small></dd></div>
-      <div><dt>recall@1</dt><dd>100<small>%</small></dd></div>
+      <div><dt>单元测试</dt><dd>256<small> passed</small></dd></div>
+      <div><dt>量化指标</dt><dd>16<small> 个</small></dd></div>
       <div><dt>第三方依赖</dt><dd>0</dd></div>
-      <div><dt>SQLite 表</dt><dd>7<small> 张</small></dd></div>
+      <div><dt>SQLite 表</dt><dd>12<small> 张</small></dd></div>
     </dl>
+  </section>
+
+  <section id="demo" class="reveal" aria-labelledby="demo-title">
+    <div class="kicker">DEMO · 30 秒</div>
+    <h2 id="demo-title">一条命令，把脱敏记忆库加载成可看的星云</h2>
+    <p class="sub"><code>qmemory demo</code> 加载包内自带的脱敏 SQL，启动独立用户级库的管理台。默认库是 <code>~/.qmemory/demo/demo.db</code>，不写入项目库，也不登记到项目索引。</p>
+    <div class="two">
+      <div class="panel">
+        <h3>直接跑</h3>
+        <div class="cmd" role="group" aria-label="Demo 命令">
+          <span class="prompt">$</span>
+          <code>qmemory demo</code>
+          <button class="copy" type="button" data-copy="qmemory demo">复制</button>
+        </div>
+        <p class="note">默认自动打开浏览器；<code>--no-open</code> 不打开，<code>--prepare-only</code> 只准备库，<code>--reset</code> 重载，<code>--stop</code> 停后台服务。</p>
+        <p class="note">89 节点 · 386 条边 · 3 次采用 · 1 条待复核断言。74 条真实投研/方法条目的正文已清空；不含实际持仓、账户、个人信息、私有链接与内部提示词。</p>
+        <p class="note">SQL：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/qmemory/demo/qmemory-demo.sql" target="_blank" rel="noopener">qmemory-demo.sql</a>　·　说明：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/docs/DEMO.md" target="_blank" rel="noopener">DEMO.md</a></p>
+      </div>
+      <figure class="shot">
+        <img src="screenshots/console-demo-1.0.png" alt="qmemory demo 加载的 89 节点管理台总览" loading="lazy">
+        <figcaption>qmemory demo 的管理台总览（真实浏览器截图）</figcaption>
+      </figure>
+    </div>
   </section>
 
   <section id="why" class="reveal" aria-labelledby="why-title">
     <div class="kicker">WHY</div>
     <h2 id="why-title">为什么还要再做一个「记忆」？</h2>
-    <p class="sub">多数 agent 记忆项目在拼管道：多 Provider、抽象层、同步、生态。dsh-qMemory 不拼这些——只做三件很多项目没有<strong>成套做对</strong>的事。</p>
+    <p class="sub">多数 agent 记忆项目在拼管道：多 Provider、抽象层、同步、生态。dsh-qMemory 不拼这些——只做一组成套做对的事：把<strong>知识、证据、判断、结果</strong>放进同一个可验证的本地台账。</p>
     <div class="cards">
       <article class="card">
         <div class="icon" aria-hidden="true">✦</div>
@@ -297,7 +332,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
       <article class="card">
         <div class="icon" aria-hidden="true">◔</div>
         <h3>一切可量化</h3>
-        <p>11 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
+        <p>16 个可复跑的指标 + 星图健康度。每个指标的<strong>口径公式</strong>就写在代码里（<code>score.METRICS[name]["formula"]</code>），<code>qmemory stat</code> 一条命令出表。</p>
       </article>
       <article class="card">
         <div class="icon" aria-hidden="true">✓</div>
@@ -309,13 +344,33 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
         <h3>四层域：跨项目不串味</h3>
         <p>project / harness / shared / profile 各自一份 SQLite：<code>add --scope</code> 选库写入，<code>gate --cwd</code> 按项目路由、加权 RRF 合并注入——项目之间互不污染。</p>
       </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">↗</div>
+        <h3>证据层：每个判断有出处</h3>
+        <p><code>sources</code> + <code>evidence</code> 记录来源等级、立场、引文与定位；<code>ingest</code> 支持 JSONL 批量摄取，<code>report</code> / <code>get</code> / <code>bundle</code> 全链路带证据。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">↘</div>
+        <h3>结果复盘：判断之后还有结果</h3>
+        <p><code>outcomes</code> 记录 horizon、收益、基准、alpha、回撤、催化剂是否兑现；管理台有结果复盘页，<code>stat</code> 计算覆盖率、命中率与平均 alpha。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">◈</div>
+        <h3>管理台：本地 DB 直读</h3>
+        <p>深色星云界面覆盖总览、星图、记忆库、结果复盘、复核、来源证据、项目共享与系统；只绑本机 + token，写完立即落库。</p>
+      </article>
+      <article class="card">
+        <div class="icon" aria-hidden="true">⌘</div>
+        <h3>SDK / API：不只给人用</h3>
+        <p><code>QMemory</code> 项目隔离 SDK、<code>QMemoryClient</code> 本地 HTTP Client、MCP stdio（默认只读）、SHA-256 bundle、DSH 插件与 <code>/qmemory</code> 命令。</p>
+      </article>
     </div>
   </section>
 
   <section id="loops" class="reveal" aria-labelledby="loops-title">
     <div class="kicker">LOOPS</div>
-    <h2 id="loops-title">四个核心回路，一条纪律贯穿</h2>
-    <p class="sub"><strong>展示 ≠ 采用</strong>：<code>search</code> 只加 <code>shown</code>，<code>use</code> 才加 <code>hits</code>——用一次，亮度才涨一格。</p>
+    <h2 id="loops-title">六个动作，一条纪律贯穿</h2>
+    <p class="sub"><strong>展示 ≠ 采用</strong>：<code>search</code> 只加 <code>shown</code>，<code>use</code> 才加 <code>hits</code>——用一次，亮度才涨一格。证据层和结果层再接上判断的前后两端。</p>
 
     <div class="flow">
       <div class="node">
@@ -357,6 +412,37 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
     </div>
 
     <div class="callout"><b>四条纪律</b>　写知识必填 <code>as_of</code> + <code>falsified_by</code> · 展示 ≠ 采用 · 判断错了别删（<code>revise</code>） · 到期复核（<code>review</code>）</div>
+    <div class="callout gold"><b>证据 → 判断 → 结果</b>　<code>qmemory source</code> / <code>evidence</code> 接在判断前，<code>qmemory outcome</code> 接在判断后；<code>stat</code> 的 16 个指标和 <code>serve</code> 的「投研台账体检」直接把这些缺口算出来。</div>
+  </section>
+
+  <section id="evidence" class="reveal" aria-labelledby="evidence-title">
+    <div class="kicker">EVIDENCE · OUTCOME</div>
+    <h2 id="evidence-title">证据与结果：从「当时怎么想」到「后来怎样」</h2>
+    <p class="sub">判断不是孤岛：前面能回到原文，后面能对上结果。来源、证据与结果都落 SQLite，和节点、复核、报告、bundle 共用一条真源。</p>
+    <div class="two">
+      <div class="panel">
+        <h3>来源与证据：能回到原文</h3>
+        <p class="note"><code>source</code> 记 kind / grade / publisher / url / published_at；<code>evidence</code> 记 stance / quote / locator / weight。</p>
+<pre class="code">qmemory source add --title "2025 年报" --kind filing --grade A \
+  --publisher 公司公告 --url https://example.com/ar2025 \
+  --published-at 2025-03-31
+qmemory evidence add thesis.gm --source 1 \
+  --stance supports --quote "毛利率回升至 42%" --locator p.12
+qmemory ingest notes.jsonl    <span class="c"># 批量 sources/evidence</span></pre>
+      </div>
+      <div class="panel">
+        <h3>结果与复盘：把判断对上结果</h3>
+        <p class="note"><code>outcome</code> 记 horizon / evaluated_at / return / benchmark / alpha / drawdown / catalyst；同 node+horizon+date 幂等。</p>
+<pre class="code">qmemory outcome add thesis.gm --outcome hit --horizon 1Y \
+  --evaluated-at 2027-01-31 --return-pct 12.5 \
+  --benchmark-pct 5.0 --max-drawdown-pct -8 \
+  --catalyst-hit true --note "毛利率逻辑兑现"
+
+qmemory stat               <span class="c"># 16 指标，含证据/结果覆盖</span>
+qmemory outcome list --node thesis.gm</pre>
+      </div>
+    </div>
+    <div class="callout">SDK / API 同步：<code>QMemory.source_add/evidence_add/outcome_add</code>、<code>QMemoryClient</code> 本地 HTTP SDK；数据库仍是唯一真源。</div>
   </section>
 
   <section id="scopes" class="reveal" aria-labelledby="scopes-title">
@@ -474,6 +560,36 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
     </div>
   </section>
 
+  <section id="console" class="reveal" aria-labelledby="console-title">
+    <div class="kicker">LOCAL CONSOLE</div>
+    <h2 id="console-title">深色星云管理台：判断链在一个本地页面里</h2>
+    <p class="sub"><code>qmemory serve</code> / <code>qmemory demo</code> 直接读 SQLite；默认只绑 <code>127.0.0.1</code>，写请求需 <code>X-QMemory-Token</code>，还可加 <code>--read-only</code>。不需要另起前端服务，也不要求先有 Markdown。</p>
+    <div class="shots">
+      <figure class="shot">
+        <img src="screenshots/console-graph-1.0.png" alt="qMemory 1.0 深色星云管理台星图" loading="lazy">
+        <figcaption>星图：拖拽节点、滚轮缩放、点空白/按 Esc 清除高亮；大库默认取亮度前 400 节点。</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="screenshots/console-outcomes-0.12.png" alt="qMemory 结果复盘页" loading="lazy">
+        <figcaption>结果复盘：示例数据；Demo 库默认不带 outcomes，页面仍可写入。</figcaption>
+      </figure>
+    </div>
+    <div class="two" style="margin-top:16px">
+      <div class="panel">
+        <h3>八个入口，一条判断链</h3>
+        <p class="note">总览 · 星图 · 记忆库 · 结果复盘 · 复核 · 来源证据 · 项目与共享 · 系统/API</p>
+        <p><strong>总览</strong>看节点/边、健康度与投研台账体检；<strong>星图</strong>按亮度与边权探索，点节点打开全貌抽屉；<strong>记忆库</strong>按 kind/状态/标签筛，能直接复核、补来源、写结果。</p>
+        <p><strong>结果复盘</strong>把收益、基准、alpha、回撤与催化剂放在一张表里；<strong>复核</strong>收回到期断言与 open impacts；<strong>来源证据</strong>管来源等级、引文与定位；<strong>项目与共享</strong>只登记路径，不复制记忆。</p>
+      </div>
+      <div class="panel">
+        <h3>后台的边界</h3>
+        <p>默认只监听本机，写操作走 token；<code>--read-only</code> 下写请求 403。管理台写操作全部调用 core，不另造业务逻辑。</p>
+        <p>大库星图默认 400 节点、可切 800 或全部；完整节点仍在记忆库和 API。离线台账页 <code>/ledger</code> 可单独查看，不依赖前端构建。</p>
+        <p class="note">技术实现：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/docs/DESIGN_0.12.md" target="_blank" rel="noopener">DESIGN_0.12.md</a>　·　接口：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/docs/API.md" target="_blank" rel="noopener">API.md</a></p>
+      </div>
+    </div>
+  </section>
+
   <section id="metrics" class="reveal" aria-labelledby="metrics-title">
     <div class="kicker">METRICS</div>
         <h2 id="metrics-title">16 个指标 + 星图健康度</h2>
@@ -494,6 +610,10 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
           <tr><td><strong>未收口影响数</strong></td><td><code>impacts.status='open'</code> 的行数（整数，越低越好）</td></tr>
           <tr><td><strong>待复核队列数</strong></td><td><code>review_queue(today).total</code>（open impacts + 到期断言 + stale + 孤儿断言）</td></tr>
           <tr><td><strong>置信度 Brier</strong></td><td>supported/falsified 节点最近一条带 confidence_after 的复核：<code>mean((confidence_after - outcome)^2)</code>；无样本→None</td></tr>
+          <tr><td><strong>证据覆盖率</strong></td><td>active/settled judgment 中至少绑定一条 evidence 的数量 / active/settled judgment 总数</td></tr>
+          <tr><td><strong>结果覆盖率</strong></td><td>active/settled judgment 中至少有一条 outcome 的数量 / active/settled judgment 总数</td></tr>
+          <tr><td><strong>结果命中率</strong></td><td><code>outcome='hit'</code> 的评估数 / 全部 outcome 评估数；无评估→None</td></tr>
+          <tr><td><strong>平均超额收益</strong></td><td>非空 <code>outcomes.alpha_pct</code> 的平均值（百分点）；alpha 缺省由 return − benchmark 回填</td></tr>
         </tbody>
       </table>
     </div>
@@ -570,13 +690,15 @@ qmemory add "PB 分位比绝对市净率更能刻画估值位置" \
 <pre class="code">qmemory search "估值位置怎么看"         <span class="c"># 只记 shown</span>
 qmemory use inv.pb --outcome accepted  <span class="c"># 采用 → hits+1</span>
 qmemory review-queue                    <span class="c"># 到期 / stale / open impacts</span>
- qmemory stat                            <span class="c"># 16 指标 + 健康度</span>
+qmemory stat                            <span class="c"># 16 指标 + 健康度</span>
 qmemory export --dir memory             <span class="c"># 可观察的导出视图</span>
+qmemory demo                            <span class="c"># 脱敏 Demo，独立库</span>
 qmemory serve --scopes all               <span class="c"># 本地管理台（星图可拖动）</span>
 qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图</span></pre>
       </div>
     </div>
 
+    <div class="callout gold"><b>想先看效果</b>　<code>qmemory demo</code> 会加载包内脱敏库并打开本地管理台；不会动当前项目库。</div>
     <div class="callout">完整演示：<code>python examples/quickstart.py</code>　·　投研模板：<code>python examples/load_seed.py templates/investing/seed.jsonl</code></div>
   </section>
 
@@ -606,6 +728,7 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory calibration [--json]</code> · <code>archive/restore/delete &lt;key&gt;</code></td><td>Brier/ECE 校准、归档与软删除</td></tr>
           <tr><td><code>qmemory ledger -o ledger/index.html</code></td><td>完整判断台账离线页（管理台 <code>/ledger</code> 实时）</td></tr>
           <tr><td><code>qmemory source add/list</code> · <code>evidence add/list</code> · <code>outcome add/list</code></td><td>来源/证据/结果（schema v6）、批量摄取</td></tr>
+          <tr><td><code>qmemory demo [--reset|--prepare-only|--no-open|--read-only|--detach|--stop]</code></td><td>加载包内脱敏 Demo：89 节点 / 386 边，独立 <code>~/.qmemory/demo/demo.db</code>，默认打开管理台</td></tr>
           <tr><td><code>qmemory serve --open</code> · <code>projects</code> · <code>promote --to shared|profile</code></td><td>深色星云管理台、本机项目注册、显式共享（带证据）</td></tr>
           <tr><td><code>qmemory mcp [--allow-write]</code> · <code>bundle export/import</code> · <code>sync serve/push/pull/status</code></td><td>MCP stdio（默认只读）、SHA-256 便携备份、最小在线同步</td></tr>
           <tr><td><code>/qmemory queue | report [--key K] | ledger</code></td><td>DSH 会话命令：复核队列 / 审计报告 / 生成完整台账页</td></tr>
@@ -620,7 +743,7 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
           <tr><td><code>qmemory search "…" --scopes all</code> · <code>add … --scope profile|shared|harness:id</code></td><td>跨域检索（加权 RRF）/ 按域选库写入</td></tr>
           <tr><td><code>qmemory last</code></td><td>回合记忆栏：上一轮 <code>gate</code> 注入了什么</td></tr>
           <tr><td><code>qmemory job add|list|tick|log|pause|resume|fanout</code></td><td>定时任务 / 派蜂（session 触发，无 daemon）</td></tr>
-          <tr><td><code>qmemory serve [--port 8765] [--read-only] [--scopes all]</code></td><td>本地管理台：总览 / Obsidian 式星图 / 检索 / 多域 / 系统（127.0.0.1 + token）</td></tr>
+          <tr><td><code>qmemory serve [--port 8765] [--read-only] [--scopes all]</code></td><td>本地管理台：总览 / 星图 / 记忆库 / 结果复盘 / 复核 / 来源证据 / 项目共享 / 系统（127.0.0.1 + token）</td></tr>
           <tr><td><code>qmemory gate "&lt;本轮问题&gt;" --cwd &lt;会话目录&gt;</code> · <code>qmemory brief</code></td><td>DSH 插件用：按项目路由 / 首轮简报</td></tr>
         </tbody>
       </table>
@@ -644,6 +767,10 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
         <p>只在本项目的 <code>.qmemory/qMemory.db</code>（SQLite 单一真源）；<code>memory/</code> 只是 <code>qmemory export</code> 出来的可观察视图，删了可用一条命令重建。仓库的 <code>.gitignore</code> 已忽略 <code>.qmemory/</code>、<code>*.db</code> 与 <code>memory/</code>。用户级域在 <code>~/.qmemory/</code>（可用 <code>QMEMORY_HOME</code> 改）。</p>
       </details>
       <details>
+        <summary>怎么直接看效果？Demo 会污染我的项目库吗？</summary>
+        <p>运行 <code>qmemory demo</code>。它把包内脱敏 SQL 加载到 <code>~/.qmemory/demo/demo.db</code>，启动独立管理台并默认打开浏览器；不会写当前项目库，也不会登记到 <code>~/.qmemory/projects.db</code>。Demo 有 89 个节点、386 条边、3 次采用、1 条待复核断言；74 条投研/方法条目正文已清空，不含实际持仓、账户、个人姓名、私有 URL 或内部提示词。可用 <code>--prepare-only</code> / <code>--reset</code> / <code>--stop</code> / <code>--db PATH</code> 控制。</p>
+      </details>
+      <details>
         <summary>为什么强调「0 第三方依赖」？</summary>
         <p>运行时只用 Python 标准库（<code>sqlite3</code> / <code>json</code> / <code>argparse</code> …）。embedding 召回是一个可选注入点——不传 embedder 就完全不启用，不会悄悄拖依赖进来。</p>
       </details>
@@ -653,11 +780,11 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>现在什么版本？后面要做什么？</summary>
-        <p>当前 <strong>v0.12.1</strong>：结果闭环 + 星图交互修复——<code>outcomes</code>、16 个指标、结果复盘页与投研台账体检、<code>QMemoryClient</code>、检索缓存、大星图上限；星图可清除高亮、拖拽节点拉长连线。</p>
+        <p>当前 <strong>v1.0.0</strong>：正式发布 —— 包内脱敏 Demo SQL 与 <code>qmemory demo</code>、独立 Demo 库、1.0 文档与 GitHub Pages 更新。功能主线仍是单机 DB-only、四层域、判断台账、证据层、结果复盘、16 指标、深色星云管理台、<code>QMemory</code> / <code>QMemoryClient</code> 与 MCP。</p>
       </details>
       <details>
         <summary>怎么跑测试和基准？</summary>
-        <p><code>python -m pytest -q</code>（252 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
+        <p><code>python -m pytest -q</code>（256 passed）或 <code>python -m unittest discover -s tests</code>；<code>python -m qmemory bench</code>。CI 在 GitHub Actions 上跑 Python 3.11 / 3.12 的 ruff/mypy/unittest/bench + wheel 构建。</p>
       </details>
     </div>
   </section>

@@ -43,10 +43,11 @@ python -m pytest -q                       # 等价（更紧凑的输出）
 | `test_embeddings.py` | `embeddings.py` | 5 | 命令 stdin/stdout JSON、缓存、错误输入、recall cosine、gate 失败回退、CLI search 接入 |
 | `test_evidence.py` | `store.py` / `ingest.py` / `report.py` | 9 | schema v6 sources/evidence、自然键与部分 upsert、幂等与校验、JSONL 批量摄取、report redact、bundle、CLI |
 | `test_outcomes.py` | `store.py` / `score.py` / `report.py` | 4 | outcomes 幂等/alpha、覆盖率/命中率指标、报告/redact、bundle、CLI |
+| `test_demo.py` | `qmemory/demo/` / `cli.py` | 4 | 包内脱敏 SQL 可加载（89 节点/386 边）、正文与隐私扫描、独立用户级库且不注册项目、复用/`--reset`、wheel package-data |
 | `test_sdk.py` | `sdk.py` / `scopes.py` | 4 | `QMemory` 默认项目隔离、跨域显式 scopes、add/get/review/证据/promote/bundle、项目注册表、CLI projects |
 | `_base.py` | — | — | `StoreCase`：内存库 + `add()` 默认 `as_of`/`falsified_by`；把项目根加入 `sys.path` |
 
-**合计：252 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 17 条 `node --test`）。
+**合计：256 条**（`python -m pytest -q` 实测；含 JS 侧 `tests/js/plugin.test.mjs` 17 条 `node --test`）。
 
 > 测试的 import 路径：`from qmemory.core import recall`、`from qmemory.core.store import Store`
 > （`qmemory` 包顶只 re-export，实现在 `qmemory/core/`；插件在 `qmemory/plugin/`）。

@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -730,6 +731,98 @@ def cmd_serve(args) -> int:
         detach=bool(getattr(args, "detach", False)),
         stop=bool(getattr(args, "stop", False)),
         scope_list=scope_list,
+    )
+
+
+def cmd_demo(args) -> int:
+    """公开 demo：加载包内脱敏 SQL，启动独立管理台（不注册项目）。"""
+    from ..demo import DEMO_SQL, DEMO_VERSION
+    from . import admin
+
+    db_path = (
+        Path(args.db).expanduser()
+        if getattr(args, "db", None)
+        else config.home_dir() / "demo" / "demo.db"
+    )
+    host = getattr(args, "host", None) or "127.0.0.1"
+    port = int(getattr(args, "port", 8767))
+
+    if getattr(args, "stop", False):
+        return admin.serve(
+            db_path=db_path, host=host, port=port, stop=True,
+            stop_hint="qmemory demo --stop",
+        )
+
+    reset = bool(getattr(args, "reset", False))
+    reused = False
+    if not reset and db_path.exists():
+        try:
+            con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+            row = con.execute("SELECT value FROM meta WHERE key='demo_version'").fetchone()
+            con.close()
+            reused = bool(row and str(row[0]) == DEMO_VERSION)
+        except sqlite3.Error:
+            reused = False
+
+    if reused:
+        print("ℹ demo 已就绪 v%s：%s" % (DEMO_VERSION, db_path))
+    else:
+        if not DEMO_SQL.is_file():
+            print("❌ demo SQL 不存在：%s" % DEMO_SQL, file=sys.stderr)
+            return 1
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = db_path.with_name(db_path.name + ".loading")
+        try:
+            if tmp.exists():
+                tmp.unlink()
+            con = sqlite3.connect(tmp)
+            try:
+                con.executescript(DEMO_SQL.read_text(encoding="utf-8"))
+                con.commit()
+            finally:
+                con.close()
+            for suffix in ("-wal", "-shm"):
+                side = Path(str(db_path) + suffix)
+                if side.exists():
+                    side.unlink()
+            tmp.replace(db_path)
+        except Exception as e:  # noqa: BLE001
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
+            print("❌ 加载 demo 失败：%s" % e, file=sys.stderr)
+            return 1
+        print("✅ 已加载 demo v%s：%s" % (DEMO_VERSION, db_path))
+
+    if getattr(args, "prepare_only", False):
+        try:
+            con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+            counts = {
+                table: con.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                for table in ("nodes", "edges", "uses", "asserts")
+            }
+            con.close()
+        except sqlite3.Error:
+            counts = {}
+        print("   节点 %s · 边 %s · 采用 %s · 断言 %s" % (
+            counts.get("nodes", "?"), counts.get("edges", "?"),
+            counts.get("uses", "?"), counts.get("asserts", "?"),
+        ))
+        return 0
+
+    return admin.serve(
+        db_path=db_path,
+        host=host,
+        port=port,
+        readonly=bool(getattr(args, "read_only", False)),
+        token=getattr(args, "token", None),
+        cwd=getattr(args, "cwd", None) or os.getcwd(),
+        open_browser=not getattr(args, "no_open", False) and not getattr(args, "detach", False),
+        detach=bool(getattr(args, "detach", False)),
+        stop=False,
+        stop_hint="qmemory demo --stop",
     )
 
 
@@ -1649,6 +1742,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--scopes", default=None,
                     help="多域总览：project,shared,profile,harness,all（总览里每域一张卡）")
     sp.set_defaults(func=cmd_serve)
+
+    sp = sub.add_parser("demo", parents=[common],
+                        help="加载脱敏 demo 数据集并打开管理台（独立 ~/.qmemory/demo/demo.db）")
+    sp.add_argument("--port", type=int, default=8767, help="默认 8767；占用时自动顺延")
+    sp.add_argument("--host", default="127.0.0.1")
+    sp.add_argument("--read-only", action="store_true")
+    sp.add_argument("--token", default=None)
+    sp.add_argument("--reset", action="store_true", help="忽略已有 demo 库，强制重新加载 SQL")
+    sp.add_argument("--prepare-only", action="store_true", help="只加载 demo 库，不启动管理台")
+    sp.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
+    sp.add_argument("--detach", action="store_true", help="后台 detached 启动（不打开浏览器）")
+    sp.add_argument("--stop", action="store_true", help="停止 --detach 启动的 demo 管理台")
+    sp.set_defaults(func=cmd_demo)
 
     return p
 

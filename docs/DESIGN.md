@@ -148,7 +148,7 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.2** | 独立会话开关 `<!-- qMemory:on -->` · 默认 DB `qMemory.db`（旧 `qmemory.db` 自动迁移） | ✅ 已落地 |
 | **0.3** | 多域（profile/shared/project + harness）· 按项目路由 `gate --cwd` · 审计 52 条缺陷修复（相关度下限、edge 不掩种子、rel 0.7…） | ✅ 已落地 |
 | **0.4** | harness 域（`QMEMORY_HARNESS`，白名单校验）· `jobs`（`job add/tick/log`，无 daemon）· `fanout` | ✅ 已落地 |
-| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 · 252 个单测 | ✅ 已落地 |
+| **0.5** | `qmemory serve` 管理台（只绑 127.0.0.1 + token + 只读模式）· `qmemory last` · `audit.log` sha 链 | ✅ 已落地 |
 | **0.6.0** | 可证伪判断台账：schema v3 / review 状态机 / impact 传播 / review queue / report / 9 个 DSH tools / 审批 / 记忆条 | ✅ 已落地 |
 | **0.7.0** | schema v4 归档字段 · 置信度校准/Brier · archive/restore/soft-delete · 完整判断台账页 · ruff/mypy/wheel/CI | ✅ 已落地 |
 | **0.8.0** | MCP stdio 服务（默认只读）· 可移植 bundle（SHA-256）· 平台接口起步 | ✅ 已落地 |
@@ -164,7 +164,8 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 | **0.11.1** | 管理台统一使用落地页星座 logo + favicon | ✅ 已落地 |
 | **0.12.0** | 投研结果/复盘闭环：schema v6 `outcomes`、4 个证据/结果指标、结果页签/台账体检、`QMemoryClient`、检索缓存与大星图上限 | ✅ 已落地 |
 | **0.12.1** | 星图交互修复：点空白/Esc/按钮清除高亮；节点拖拽 `fx/fy` 固定、边随拖动拉长 | ✅ 已落地 |
-| 1.0 | 文档/块/向量仓库 · lead engine · 结果/复盘闭环 · 星等/衰减时间轴回放 · 完整本机页面 | 待做 |
+| **1.0.0** | 正式发布：包内脱敏 Demo SQL、`qmemory demo` 独立演示库、1.0 文档与 GitHub Pages 推广页 | ✅ 已落地 |
+| 1.0 之后 | 文档/块/向量仓库 · lead engine · 星等/衰减时间轴回放 | 计划 |
 
 发布物：`pip install -e .` 得到 `qmemory` 命令；`python -m qmemory` 亦可。
 
@@ -265,3 +266,18 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
 - CLI/SDK：`qmemory outcome add/list`、`QMemory.outcome_add/outcomes`、`QMemoryClient` 本地 HTTP SDK。
 - UI：结果复盘页、节点抽屉结果段、投研台账体检、星图节点上限。
 - 成本：`recall` 字段分词 LRU 缓存；管理台星图按亮度取前 400 节点并裁边，完整节点仍可查。
+
+## 18. 1.0 公开 Demo 与正式发布
+
+完整说明见 [`DEMO.md`](DEMO.md)。
+
+- 包内新增 `qmemory/demo/`：`qmemory-demo.sql`（约 130KB）+ 版本常量 + 说明，随 wheel 分发；
+- `qmemory demo` 默认加载到 `~/.qmemory/demo/demo.db`（可用 `QMEMORY_HOME` / `--db` 改），
+  不注册到 `~/.qmemory/projects.db`，也不读写当前项目库；
+- Demo 数据 = 74 条通用投研/方法条目（正文清空）+ 15 条 qMemory 平台/模板条目；
+  共 89 节点、386 条边、3 次采用、1 条待复核断言；不伪造 sources/evidence/outcomes；
+- 脱敏规则：排除实际持仓/账户/个人信息/私有链接/内部提示词，清除真实条目正文与边证据；
+- 命令支持 `--reset` / `--prepare-only` / `--no-open` / `--read-only` / `--detach` /
+  `--stop` / `--port` / `--host` / `--db`；
+- 1.0.0 不新增 schema：仍是 v6；也不把 1.0 之后计划的 documents/chunks/向量仓库或
+  lead engine 算作已交付。1.0.0 的里程碑是**可分发、可复现、可本地查看的公开 Demo 与文档**。

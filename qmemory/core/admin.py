@@ -710,7 +710,8 @@ def _ps_quote(s) -> str:
     return "'" + str(s).replace("'", "''") + "'"
 
 
-def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | None) -> int:
+def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | None,
+                   stop_hint: str = "qmemory serve --stop") -> int:
     """真正脱离会话的后台进程（不挂 tool 的 background job；不占「运行中」）。
 
     子进程 detached + 日志写 .qmemory/serve.log + pid 写 .qmemory/serve.pid；
@@ -773,7 +774,7 @@ def _detach_launch(db_path, host: str, port: int, readonly: bool, token: str | N
                              ensure_ascii=False), encoding="utf-8")
     print("✅ 管理台已 detach 启动（不占本会话）：%s  pid=%d" % (url, pid))
     print("   token：%s" % tok)
-    print("   日志：%s ｜ 停止：qmemory serve --stop" % _logfile(db_path))
+    print("   日志：%s ｜ 停止：%s" % (_logfile(db_path), stop_hint))
     return 0
 
 
@@ -809,11 +810,13 @@ def _detach_stop(db_path) -> int:
 def serve(db_path, host: str = "127.0.0.1", port: int = 8765, *,
           readonly: bool = False, token: str | None = None,
           cwd: str | None = None, open_browser: bool = False,
-          detach: bool = False, stop: bool = False, scope_list=None) -> int:
+          detach: bool = False, stop: bool = False, scope_list=None,
+          stop_hint: str | None = None) -> int:
     if stop:
         return _detach_stop(db_path)
     if detach:
-        return _detach_launch(db_path, host, port, readonly, token)
+        return _detach_launch(db_path, host, port, readonly, token,
+                              stop_hint=stop_hint or "qmemory serve --stop")
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("⚠ 绑定到非 loopback（%s）—— 请确认网络环境可信" % host)
     try:

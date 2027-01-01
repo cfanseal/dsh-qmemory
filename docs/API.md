@@ -1,4 +1,4 @@
-# qMemory 0.12 · 公开 API / SDK
+# qMemory 1.0 · 公开 API / SDK
 
 > 单机、DB 唯一真源、默认项目隔离；跨项目只通过显式 `scopes` 或 `promote` 共享。
 > Markdown 导出/导入是兼容视图，不是管理或迁移主路径。
@@ -121,7 +121,7 @@ qmemory bundle import --in qmemory.bundle.json
 ```
 
 `bundle` 带全部表与 SHA-256。旧的 `export --dir memory` / `import --dir memory`
-（Markdown sidecar）仍在，但定位为兼容视图；0.12 的单机管理不需要它。
+（Markdown sidecar）仍在，但定位为兼容视图；1.0 的单机管理不需要它。
 
 ## 7. 本地 HTTP API
 
@@ -160,8 +160,25 @@ client.outcome_add("thesis.gm", outcome="hit", return_pct=12.5,
 `QMemoryClient` 只连本地 `qmemory serve`；写请求自动带 `X-QMemory-Token`，
 支持 `project=` / `domain=` 显式指向注册项目或 shared/profile。
 
-## 9. 边界
+## 9. 公开 Demo 数据
 
-- **单机**：0.12 不新增多机同步；现有 sync 命令保留为历史/实验能力，不是主线。
+`qmemory demo` 加载包内 [`qmemory/demo/qmemory-demo.sql`](../qmemory/demo/qmemory-demo.sql)
+到独立的用户级库（默认 `~/.qmemory/demo/demo.db`），不会注册或修改当前项目库。
+这是 CLI/管理台入口，不新增 HTTP API：
+
+```bash
+qmemory demo
+qmemory demo --prepare-only
+qmemory demo --reset
+qmemory demo --stop
+```
+
+Demo 只带 89 个节点、386 条边、3 次采用、1 条待复核断言；`sources` / `evidence` /
+`outcomes` 为空。要测试这些 API，请在 demo 副本上自己写入，或使用项目库。
+说明见 [`DEMO.md`](DEMO.md)。
+
+## 10. 边界
+
+- **单机**：1.0 不新增多机同步；现有 sync 命令保留为历史/实验能力，不是主线。
 - **DB only**：管理台、SDK、迁移、证据层都直接读写 SQLite；不要求先生成 Markdown。
 - **隔离优先**：默认项目库；共享必须显式 `scopes` / 切换空间 / `promote`。

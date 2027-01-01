@@ -7,7 +7,7 @@
     qmemory.plugin  —— DSH 薄壳插件（cordis.patch.yml / package.json / lib/index.js / install.py）
 
 用法：
-    from qmemory import QMemory, QMemoryClient   # 0.12 本地 SDK / 本地 HTTP SDK
+    from qmemory import QMemory, QMemoryClient   # 1.0 本地 SDK / 本地 HTTP SDK
     from qmemory.core import Store, recall          # 直接用核心 API
     from qmemory.core.store import Store
     或者命令行：qmemory <子命令>（entry point → qmemory.core.cli:main）

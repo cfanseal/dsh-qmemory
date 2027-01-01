@@ -11,27 +11,31 @@ qMemory/
 │   ├── __init__.py       #   版本 + 公开 API re-export（from qmemory.core import ...）
 │   ├── __main__.py       #   python -m qmemory
 │   ├── core/             #   ② 核心实现（34 个模块，按六层分区）
-│   └── plugin/           #   ③ DSH 薄壳插件（不单独放顶层）
-│       ├── cordis.patch.yml
-│       ├── package.json
-│       ├── lib/index.js / runner.js / tools.js
-│       ├── client.js
-│       ├── install.py
-│       ├── locale/en.json · locale/zh.json
-│       ├── icon.svg
-│       ├── docs/DETAIL.md · docs/DETAIL.zh.md · docs/preview.svg
+│   ├── plugin/           #   ③ DSH 薄壳插件（不单独放顶层）
+│   │   ├── cordis.patch.yml
+│   │   ├── package.json
+│   │   ├── lib/index.js / runner.js / tools.js
+│   │   ├── client.js
+│   │   ├── install.py
+│   │   ├── locale/en.json · locale/zh.json
+│   │   ├── icon.svg
+│   │   ├── docs/DETAIL.md · docs/DETAIL.zh.md · docs/preview.svg
+│   │   └── README.md
+│   └── demo/             #   ④ 公开 Demo 数据（包内 SQL；qmemory demo）
+│       ├── __init__.py
+│       ├── qmemory-demo.sql
 │       └── README.md
-├── tests/                # ④ 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
-├── bench/                # ⑤ benchmark 数据：corpus / golden / golden_hard（+ README）
-├── docs/                 # ⑥ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK
+├── tests/                # ⑤ 单元测试（标准库 unittest；pytest 亦可）→ tests/README.md
+├── bench/                # ⑥ benchmark 数据：corpus / golden / golden_hard（+ README）
+├── docs/                 # ⑦ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DEMO
 │                         #    · DESIGN_SCOPES / DESIGN_SCOPES_PLUS / DESIGN_ADMIN_UI 提案 · 推广页 index.html
-├── examples/             # ⑦ 可运行例子：quickstart.py / load_seed.py
-├── templates/            # ⑧ 领域模板：investing/seed.jsonl
+├── examples/             # ⑧ 可运行例子：quickstart.py / load_seed.py
+├── templates/            # ⑨ 领域模板：investing/seed.jsonl
 ├── .github/workflows/    # CI：unittest + bench（Python 3.11 / 3.12）
 ├── README.md             # 入口文档（安装 / 用法 / benchmark / 对照）
 ├── AGENTS.md             # 给 agent 的一页：一行开关 + 四条纪律 + 命令表
 ├── LICENSE               # MIT（quickstudy / Thomas Yang）
-├── pyproject.toml        # 打包：packages = qmemory, qmemory.core（含 plugin 数据）；entry point = qmemory.core.cli:main
+├── pyproject.toml        # 打包：packages = qmemory, qmemory.core, qmemory.demo（含 plugin/demo 数据）；entry point = qmemory.core.cli:main
 ├── .gitignore            # 运行期数据（.qmemory/ · memory/ · *.db）不入库
 └── .gitattributes        # 行尾统一 LF
 ```
@@ -49,6 +53,7 @@ qMemory/
 |---|---|---|
 | `qmemory/core/` | 运行时代码（纯标准库） | 不写死路径、不读网络、不读用户数据 |
 | `qmemory/plugin/` | DSH 插件薄壳（JS / yml / Python 安装器 / 展示元数据） | 不放业务逻辑（全部经 `qmemory gate/brief` 调 Python） |
+| `qmemory/demo/` | 包内公开 Demo SQL + 说明（`qmemory demo` 加载） | 不放私有库、真实持仓、个人数据或运行期数据库 |
 | `tests/` | `test_*.py`（一个模块一个文件）+ `_base.py` 基类 | 不放数据文件；一律 `:memory:` 或 `tempfile` |
 | `bench/` | 基准语料与题集（JSONL） | 不放实现代码（实现在 `qmemory/core/bench.py`） |
 | `docs/` | 设计、口径、对照、目录规划、benchmark 结果 | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |

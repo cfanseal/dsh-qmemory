@@ -2,17 +2,18 @@
 
 **会自我校验、可量化的记忆星图** —— 面向「项目内记忆管理」的本地优先记忆层：投研 · 学习 · 创意。
 
-`qmemory` · Python ≥ 3.11 · SQLite 单一真源 · **0 第三方依赖** · MIT · 作者 **quickstudy (Thomas Yang)**
+`qmemory` · **v1.0.0** · Python ≥ 3.11 · SQLite 单一真源 · **0 第三方依赖** · MIT · 作者 **quickstudy (Thomas Yang)**
 
-> 🌐 项目主页：[`docs/index.html`](docs/index.html) —— 开启 GitHub Pages 后访问 <https://cfanseal.github.io/dsh-qmemory/>
+> 🌐 项目主页：[`docs/index.html`](docs/index.html) —— GitHub Pages：<https://cfanseal.github.io/dsh-qmemory/>
 
 | 验证 | 数值 |
 |---|---|
-| 单元测试 | **252 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
+| 单元测试 | **256 passed**（`pytest` / `python -m unittest discover -s tests`；含 JS 侧 `node --test` 17 条） |
 | benchmark（36 题 / 36 条语料） | recall@1 **100%** · recall@3 **100%** · MRR **1.000** |
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
 | 数据位置 | 项目内 `.qmemory/qMemory.db`；共享层在本机 `~/.qmemory/`（不上云） |
+| 开箱 Demo | `qmemory demo` → 89 个脱敏节点 / 386 条边，独立 `~/.qmemory/demo/demo.db` |
 
 > benchmark 是**自带的小型回归基准**（脚本 + 数据集都在仓库里，可复跑），不是第三方评测；
 > 见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md) 与 `bench/README.md`。
@@ -70,13 +71,32 @@ qmemory bench                                            # 跑 benchmark
 python examples/quickstart.py
 ```
 
+### 一条命令打开公开 Demo
+
+```bash
+qmemory demo                  # 加载脱敏示例库，启动本地管理台并打开浏览器
+qmemory demo --prepare-only   # 只准备数据库
+qmemory demo --reset          # 强制从包内 SQL 重载
+qmemory demo --stop           # 停止 --detach 起的 demo 服务
+```
+
+- Demo 库在 `~/.qmemory/demo/demo.db`，**独立于当前项目库**，不登记到本机项目索引；
+- 数据来自真实投研记忆的精选脱敏集：**89 个节点、386 条边、3 次采用、1 条待复核断言**；
+- 74 条通用投研/方法条目的正文已清空，只保留标题、claim、触发词、证伪条件和边；不含实际持仓、账户、个人姓名、私有 URL 或内部提示词；
+- 没有伪造 `sources` / `evidence` / `outcomes`，所以结果复盘页默认为空，相关功能入口仍在；
+- 可直接查看 [demo SQL](qmemory/demo/qmemory-demo.sql) 与 [DEMO.md](docs/DEMO.md)。
+
+Demo 的 15 条平台/模板条目保留短正文，用于展示 qMemory 自己的治理字段；74 条投研条目
+来自 `E/P/M/F` 通用原则、方法和研究事实。管理台是深色星云界面：总览、星图、记忆库、
+结果复盘、复核、来源证据、项目共享、系统/API 都在本地页面里。
+
 ### 0.11：单机、DB only、直接管理
 
 ```bash
 qmemory init                     # 建项目库并登记到本机项目索引
 qmemory projects                 # 本机项目列表
 qmemory projects add ../another  # 只登记路径，不复制记忆
-qmemory serve --open             # 总览 / 星图 / 记忆库 / 复核 / 来源证据 / 项目共享
+qmemory serve --open             # 总览 / 星图 / 记忆库 / 结果复盘 / 复核 / 来源证据 / 项目共享
 qmemory promote inv.pb --to shared   # 显式共享；带来源与证据
 ```
 
@@ -96,7 +116,7 @@ with QMemory() as mem:          # 默认只读当前项目，不串库
 - **DB 唯一真源**：管理台、SDK、迁移都不依赖 Markdown；`export --dir memory` 仅是兼容视图。
 - **项目隔离**：每个项目独立 SQLite；`shared` / `profile` 是本机显式共享层，`promote` 复制而不是移动。
 
-![qMemory 0.12 管理台总览](docs/screenshots/console-dashboard-0.12.png)
+![qMemory 1.0 Demo 管理台总览](docs/screenshots/console-demo-1.0.png)
 
 ### 0.12：结果闭环、成本与生态
 
@@ -409,13 +429,17 @@ qMemory/
 │   │   ├── bench.py            # benchmark
 │   │   ├── cli.py              # qmemory 命令行
 │   │   └── config.py / util.py
-│   └── plugin/                 # ② DSH 薄壳插件（随包分发，不单独占顶层）
+│   ├── plugin/                 # ② DSH 薄壳插件（随包分发，不单独占顶层）
 │       ├── cordis.patch.yml
 │       ├── package.json
 │       ├── lib/{index.js,runner.js,tools.js}
 │       └── install.py
+│   └── demo/                   # ③ 公开 Demo 数据（包内 SQL，不依赖私有库）
+│       ├── __init__.py
+│       ├── qmemory-demo.sql
+│       └── README.md
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
-├── tests/                      # 252 个单元测试（31 个 test_*.py + _base.py + README + js/，见 tests/README.md）
+├── tests/                      # 256 个单元测试（32 个 test_*.py + _base.py + README + js/，见 tests/README.md）
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
@@ -453,16 +477,17 @@ qMemory/
 - **0.11.0**：单机多项目与可视化 —— 项目注册表、显式共享（带来源/证据）、公开 `QMemory` SDK、深色星云管理台、DB-only 迁移；不投入多机同步
 - **0.11.1**：管理台换用 `docs/index.html` 同款星座 logo，并加 favicon
 - **0.12.0**：投研结果/复盘闭环 —— schema v6 `outcomes`、收益率/基准/alpha/回撤/催化剂、4 个证据/结果指标、结果页签与管理台体检、本地 HTTP `QMemoryClient`、检索分词缓存、大星图节点上限
-- **0.12.1（当前）**：星图交互修复 —— 点空白/按 Esc/按钮清除高亮；节点拖拽固定点生效，边随节点拉长
-- **1.0（计划）**：文档/块/向量仓库、lead engine、结果/复盘闭环、完整本机页面、星等/衰减时间轴回放
+- **0.12.1**：星图交互修复 —— 点空白/按 Esc/按钮清除高亮；节点拖拽固定点生效，边随节点拉长
+- **1.0.0（当前）**：正式发布 —— 包内脱敏 Demo SQL（`qmemory demo`）、独立用户级 Demo 库、1.0 文档与 GitHub Pages 更新
+- **1.0 之后（计划）**：文档/块/向量仓库、lead engine、星等/衰减时间轴回放
 
 ---
 
 ## 开发与测试
 
 ```bash
-python -m pytest -q                       # 252 passed
-python -m unittest discover -s tests      # 同样 252 个（标准库，无第三方依赖）
+python -m pytest -q                       # 256 passed
+python -m unittest discover -s tests      # 同样 256 个（标准库，无第三方依赖）
 python -m qmemory bench                   # 复跑 benchmark
 ```
 

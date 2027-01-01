@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dsh-qmemory"
-version = "0.12.1"
+version = "1.0.0"
 description = "dsh-qMemory: a self-verifying, quantifiable memory star-map for project-scoped knowledge (investment research / learning / creative work)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,10 +27,11 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.8", "build>=1.2"]
 qmemory = "qmemory.core.cli:main"
 
 [tool.setuptools]
-packages = ["qmemory", "qmemory.core"]
+packages = ["qmemory", "qmemory.core", "qmemory.demo"]
 
 [tool.setuptools.package-data]
 qmemory = ["plugin/*", "plugin/lib/*", "plugin/locale/*.json", "plugin/docs/*", "plugin/icon.svg"]
+"qmemory.demo" = ["*.sql", "*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
