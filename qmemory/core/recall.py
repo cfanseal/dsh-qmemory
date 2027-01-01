@@ -5,6 +5,8 @@
 - 边遍历：从词面命中的种子沿边扩散 1 跳，得分 × 边权 × alpha
 - 亮度：graph.refresh 算好的 brightness
 - embedding 只做「补充召回」，不是主路径；不传 embedder 就完全不启用
+- 可选：设置 QMEMORY_FAST=1 时，text_scores 交给 rust/qmemory_fast 的 PyO3 扩展；
+  扩展缺失或未设置变量时回退纯 Python。默认仍只依赖标准库。
 
 融合：
     无 embedding：0.60·norm(text) + 0.25·norm(edge) + 0.15·brightness
@@ -15,12 +17,20 @@
 from __future__ import annotations
 
 import math
+import os
 from collections import Counter
 from functools import lru_cache
 
 from .util import tokenize
 
 FIELD_WEIGHTS = {"trigger": 1.8, "title": 1.5, "claim": 1.0, "body": 0.6}
+
+_FAST_TEXT = None
+if os.environ.get("QMEMORY_FAST", "").strip().lower() in {"1", "true", "yes", "on"}:
+    try:
+        from qmemory_fast import text_scores as _FAST_TEXT  # type: ignore[no-redef]
+    except ImportError:
+        _FAST_TEXT = None
 
 
 @lru_cache(maxsize=20000)
@@ -58,6 +68,8 @@ def text_scores(nodes: list[dict], query: str) -> dict[str, float]:
     取最强字段而不是各字段相加 —— 否则默认 title=claim 时同一句话会被算两遍，
     「trigger 权重最高」的语义就失效了。
     """
+    if _FAST_TEXT is not None:
+        return _FAST_TEXT(nodes, query)
     terms = set(tokenize(query))
     if not terms or not nodes:
         return {}

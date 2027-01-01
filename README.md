@@ -14,6 +14,7 @@
 | 运行时依赖 | **0**（仅 Python 标准库） |
 | 数据位置 | 项目内 `.qmemory/qMemory.db`；共享层在本机 `~/.qmemory/`（不上云） |
 | 开箱 Demo | `qmemory demo` → 89 个脱敏节点 / 386 条边，独立 `~/.qmemory/demo/demo.db`；[静态 Demo](https://cfanseal.github.io/dsh-qmemory/demo/) 无需安装 |
+| 可选 Rust 热路径 | 1522 节点 warm `text_scores` **143ms → 34ms（4.2×）**；端到端 `recall` **190ms → 95ms（2.0×）**；默认不启用 |
 
 > benchmark 是**自带的小型回归基准**（脚本 + 数据集都在仓库里，可复跑），不是第三方评测；
 > 见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md) 与 `bench/README.md`。
@@ -444,6 +445,7 @@ qMemory/
 ├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html · 静态 Demo demo/index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
+├── rust/qmemory_fast/          # 可选 Rust PyO3 热路径（默认不装；见 rust/qmemory_fast/README.md）
 ├── .github/workflows/          # CI：unittest + bench
 ├── AGENTS.md · LICENSE · pyproject.toml · .gitignore · .gitattributes
 ```
@@ -503,6 +505,32 @@ R12 修复记录：见 [`docs/AUDIT_RESPONSE_R12.md`](docs/AUDIT_RESPONSE_R12.md
 0.11 单机多项目与可视化：见 [`docs/DESIGN_0.11.md`](docs/DESIGN_0.11.md)；公开 SDK/API：见 [`docs/API.md`](docs/API.md)。
 
 0.12 结果/复盘与成本优化：见 [`docs/DESIGN_0.12.md`](docs/DESIGN_0.12.md)。
+
+## 可选 Rust 热路径（实验）
+
+qMemory 默认仍走纯 Python，安装不需要 Rust。若想验证只替换检索热路径的效果：
+
+```bash
+python -m pip install maturin
+cd rust/qmemory_fast
+maturin build --release
+python -m pip install --force-reinstall target/wheels/qmemory_fast-*.whl
+```
+
+```powershell
+$env:QMEMORY_FAST = "1"
+qmemory search "PB 分位 估值"
+```
+
+扩展提供 `qmemory_fast.text_scores(nodes, query)`，内部用 token 整数驻留和字段
+token ID 缓存；`recall.py` 在 `QMEMORY_FAST=1` 且扩展可导入时切换过去，否则回退
+纯 Python。它是**可选的独立 wheel**，不在主 qMemory wheel 里，也不改变默认的
+0 第三方依赖。1522 节点库上，warm `text_scores` 从 **143ms → 34ms（4.2×）**，
+端到端 `recall.recall` 从 **190ms → 95ms（2.0×）**；SQLite 读取和浏览器星图不受影响。
+
+构建细节、Windows GNU/MSVC 注意事项和复跑方式见
+[`rust/qmemory_fast/README.md`](rust/qmemory_fast/README.md) 与
+[`bench.py`](rust/qmemory_fast/bench.py)。
 
 ## License
 

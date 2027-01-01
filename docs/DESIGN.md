@@ -283,3 +283,14 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
   lead engine 算作已交付。1.0.0 的里程碑是**可分发、可复现、可本地查看的公开 Demo 与文档**。
 - `docs/demo/index.html` 是从 Demo 库生成的单文件静态控制台：内嵌真实 89 节点数据与
   只读 fetch shim，GitHub Pages 上无需后端即可切换页签、看星图、开节点抽屉。
+
+## 19. 可选 Rust 热路径（实验）
+
+- `rust/qmemory_fast/` 是独立的 PyO3 扩展（abi3-py311），提供与
+  `util.tokenize` / `recall.text_scores` 等价的 `tokenize` 与 `text_scores`；
+- `recall.py` 在 `QMEMORY_FAST=1` 且扩展可导入时切换，否则回退纯 Python；
+- 扩展用 token 整数驻留和字段 token ID 缓存，避免热路径反复分配字符串；
+- 1522 节点库：warm `text_scores` 约 **143ms → 34ms（4.2×）**，端到端
+  `recall.recall` 约 **190ms → 95ms（2.0×）**；SQLite/浏览器星图不受影响；
+- 默认安装仍是 0 第三方依赖、0 Rust；扩展不进主 wheel，构建说明见
+  [`rust/qmemory_fast/README.md`](../rust/qmemory_fast/README.md)。

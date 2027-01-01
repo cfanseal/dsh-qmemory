@@ -26,7 +26,7 @@ PLUGIN_FILES = {"cordis.patch.yml", "package.json", "install.py", "lib/index.js"
 
 class TestRepoLayout(unittest.TestCase):
     def test_top_level_dirs(self):
-        for d in ("qmemory", "tests", "docs", "bench", "examples", "templates"):
+        for d in ("qmemory", "tests", "docs", "bench", "examples", "templates", "rust"):
             self.assertTrue(Path(ROOT, d).is_dir(), "缺少目录：%s" % d)
         # 插件已收进包内 → 顶层不应再出现 plugin/
         self.assertFalse(Path(ROOT, "plugin").exists(), "顶层不应再有 plugin/（应在 qmemory/plugin/）")

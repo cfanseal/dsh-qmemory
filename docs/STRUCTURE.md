@@ -1,7 +1,7 @@
 # 目录规划（STRUCTURE）
 
 > 本文件是「东西该放哪」的规则书；`tests/test_structure.py` 会在单测里守这些约定。
-> 原则：**代码全在包 `qmemory/` 里**（`core/` 放实现、`plugin/` 放 DSH 插件）+ 五个支撑目录 + 三个运行期目录（不入库）。
+> 原则：**默认运行时代码全在包 `qmemory/` 里**（`core/` 放实现、`plugin/` 放 DSH 插件、`demo/` 放公开 Demo）+ 五个支撑目录 + 可选 `rust/` 扩展 + 三个运行期目录（不入库）。
 
 ## 1. 顶层布局
 
@@ -32,6 +32,7 @@ qMemory/
 │                         #    · 静态 Demo demo/index.html（单文件，无后端）
 ├── examples/             # ⑧ 可运行例子：quickstart.py / load_seed.py
 ├── templates/            # ⑨ 领域模板：investing/seed.jsonl
+├── rust/qmemory_fast/    # 可选 Rust PyO3 热路径（默认不装；不进主 wheel）
 ├── .github/workflows/    # CI：unittest + bench（Python 3.11 / 3.12）
 ├── README.md             # 入口文档（安装 / 用法 / benchmark / 对照）
 ├── AGENTS.md             # 给 agent 的一页：一行开关 + 四条纪律 + 命令表
@@ -60,6 +61,7 @@ qMemory/
 | `docs/` | 设计、口径、对照、目录规划、benchmark 结果、静态 Demo | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |
 | `examples/` | 可运行脚本（不参与打包） | 不放库代码 |
 | `templates/` | 领域种子（JSONL）+ 说明 | 不放「投资建议」类结论（只作格式示例） |
+| `rust/qmemory_fast/` | 可选 Rust PyO3 扩展源码（显式构建；默认运行时不用） | 不要求默认安装、进主 wheel 或 CI 的 Python 测试 |
 
 ## 2. `qmemory/core/` —— 同目录、按职责分六层
 

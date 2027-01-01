@@ -6,6 +6,8 @@
 
 # 观察导出目录（可用 `qmemory export` 重建）
 memory/
+# Rust optional extension build output
+rust/qmemory_fast/target/
 ledger/
 
 # Python
