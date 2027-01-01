@@ -13,7 +13,7 @@
 | benchmark hard（10 题 · 换说法） | recall@1 **90%** · recall@3 **100%** · MRR **0.950** |
 | 运行时依赖 | **0**（仅 Python 标准库） |
 | 数据位置 | 项目内 `.qmemory/qMemory.db`；共享层在本机 `~/.qmemory/`（不上云） |
-| 开箱 Demo | `qmemory demo` → 89 个脱敏节点 / 386 条边，独立 `~/.qmemory/demo/demo.db` |
+| 开箱 Demo | `qmemory demo` → 89 个脱敏节点 / 386 条边，独立 `~/.qmemory/demo/demo.db`；[静态 Demo](https://cfanseal.github.io/dsh-qmemory/demo/) 无需安装 |
 
 > benchmark 是**自带的小型回归基准**（脚本 + 数据集都在仓库里，可复跑），不是第三方评测；
 > 见 [`docs/BENCHMARK.md`](docs/BENCHMARK.md) 与 `bench/README.md`。
@@ -80,6 +80,7 @@ qmemory demo --reset          # 强制从包内 SQL 重载
 qmemory demo --stop           # 停止 --detach 起的 demo 服务
 ```
 
+- 不想装环境？直接打开 [静态 Demo](https://cfanseal.github.io/dsh-qmemory/demo/)：同一套 89 节点数据，无需后端；总览、星图、记忆库、复核和节点抽屉都能点，写操作只读隐藏；
 - Demo 库在 `~/.qmemory/demo/demo.db`，**独立于当前项目库**，不登记到本机项目索引；
 - 数据来自真实投研记忆的精选脱敏集：**89 个节点、386 条边、3 次采用、1 条待复核断言**；
 - 74 条通用投研/方法条目的正文已清空，只保留标题、claim、触发词、证伪条件和边；不含实际持仓、账户、个人姓名、私有 URL 或内部提示词；
@@ -116,7 +117,7 @@ with QMemory() as mem:          # 默认只读当前项目，不串库
 - **DB 唯一真源**：管理台、SDK、迁移都不依赖 Markdown；`export --dir memory` 仅是兼容视图。
 - **项目隔离**：每个项目独立 SQLite；`shared` / `profile` 是本机显式共享层，`promote` 复制而不是移动。
 
-![qMemory 1.0 Demo 管理台总览](docs/screenshots/console-demo-1.0.png)
+![qMemory 1.0 静态 Demo 管理台总览](docs/screenshots/console-demo-1.0.png)
 
 ### 0.12：结果闭环、成本与生态
 
@@ -440,7 +441,7 @@ qMemory/
 │       └── README.md
 ├── bench/                      # corpus.jsonl / golden.jsonl / golden_hard.jsonl（+ README）
 ├── tests/                      # 256 个单元测试（32 个 test_*.py + _base.py + README + js/，见 tests/README.md）
-├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html
+├── docs/                       # DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DESIGN_SCOPES · 推广页 index.html · 静态 Demo demo/index.html
 ├── templates/investing/        # 投研领域模板（可选）
 ├── examples/                   # quickstart.py / load_seed.py
 ├── .github/workflows/          # CI：unittest + bench

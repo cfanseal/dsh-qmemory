@@ -29,6 +29,7 @@ qMemory/
 ├── bench/                # ⑥ benchmark 数据：corpus / golden / golden_hard（+ README）
 ├── docs/                 # ⑦ 设计与口径：DESIGN / METRICS / COMPARISON / STRUCTURE / BENCHMARK / DEMO
 │                         #    · DESIGN_SCOPES / DESIGN_SCOPES_PLUS / DESIGN_ADMIN_UI 提案 · 推广页 index.html
+│                         #    · 静态 Demo demo/index.html（单文件，无后端）
 ├── examples/             # ⑧ 可运行例子：quickstart.py / load_seed.py
 ├── templates/            # ⑨ 领域模板：investing/seed.jsonl
 ├── .github/workflows/    # CI：unittest + bench（Python 3.11 / 3.12）
@@ -56,7 +57,7 @@ qMemory/
 | `qmemory/demo/` | 包内公开 Demo SQL + 说明（`qmemory demo` 加载） | 不放私有库、真实持仓、个人数据或运行期数据库 |
 | `tests/` | `test_*.py`（一个模块一个文件）+ `_base.py` 基类 | 不放数据文件；一律 `:memory:` 或 `tempfile` |
 | `bench/` | 基准语料与题集（JSONL） | 不放实现代码（实现在 `qmemory/core/bench.py`） |
-| `docs/` | 设计、口径、对照、目录规划、benchmark 结果 | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |
+| `docs/` | 设计、口径、对照、目录规划、benchmark 结果、静态 Demo | 不放会过期的运行数字（BENCHMARK.md 由命令生成） |
 | `examples/` | 可运行脚本（不参与打包） | 不放库代码 |
 | `templates/` | 领域种子（JSONL）+ 说明 | 不放「投资建议」类结论（只作格式示例） |
 

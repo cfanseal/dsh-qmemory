@@ -281,3 +281,5 @@ qmemory/                    # 一个包（不拆 19 个子包）：core/ 放实�
   `--stop` / `--port` / `--host` / `--db`；
 - 1.0.0 不新增 schema：仍是 v6；也不把 1.0 之后计划的 documents/chunks/向量仓库或
   lead engine 算作已交付。1.0.0 的里程碑是**可分发、可复现、可本地查看的公开 Demo 与文档**。
+- `docs/demo/index.html` 是从 Demo 库生成的单文件静态控制台：内嵌真实 89 节点数据与
+  只读 fetch shim，GitHub Pages 上无需后端即可切换页签、看星图、开节点抽屉。

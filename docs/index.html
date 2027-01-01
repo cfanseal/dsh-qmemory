@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>dsh-qMemory — 会自我校验、可量化的记忆星图</title>
-<meta name="description" content="dsh-qMemory：本地优先的项目记忆星图。SQLite 单一真源、0 第三方依赖；16 个量化指标、证据层、结果复盘、四层域与深色星云管理台；qmemory demo 一条命令加载脱敏示例库。">
+<meta name="description" content="dsh-qMemory：本地优先的项目记忆星图。SQLite 单一真源、0 第三方依赖；16 个量化指标、证据层、结果复盘、四层域与深色星云管理台；qmemory demo 一条命令加载脱敏示例库，另有无需安装的静态 Demo。">
 <meta property="og:title" content="dsh-qMemory — 会自我校验、可量化的记忆星图">
 <meta property="og:description" content="写知识必填 as_of + falsified_by；展示 ≠ 采用；每个数字都能点开看公式。16 指标、证据/结果闭环、深色管理台与脱敏 Demo。">
 <meta property="og:type" content="website">
@@ -285,7 +285,7 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
 
     <div class="cta">
       <a class="btn primary" href="https://github.com/cfanseal/dsh-qmemory" target="_blank" rel="noopener">在 GitHub 查看 ↗</a>
-      <a class="btn ghost" href="#demo">30 秒看 Demo →</a>
+      <a class="btn ghost" href="demo/index.html" target="_blank" rel="noopener">打开静态 Demo →</a>
     </div>
 
     <dl class="kpis">
@@ -311,10 +311,14 @@ footer{border-top:1px solid var(--line);padding:34px 24px 48px;color:var(--ink3)
         <p class="note">默认自动打开浏览器；<code>--no-open</code> 不打开，<code>--prepare-only</code> 只准备库，<code>--reset</code> 重载，<code>--stop</code> 停后台服务。</p>
         <p class="note">89 节点 · 386 条边 · 3 次采用 · 1 条待复核断言。74 条真实投研/方法条目的正文已清空；不含实际持仓、账户、个人信息、私有链接与内部提示词。</p>
         <p class="note">SQL：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/qmemory/demo/qmemory-demo.sql" target="_blank" rel="noopener">qmemory-demo.sql</a>　·　说明：<a href="https://github.com/cfanseal/dsh-qmemory/blob/main/docs/DEMO.md" target="_blank" rel="noopener">DEMO.md</a></p>
+        <p class="note">不想装环境？静态 Demo 已加载同一套 89 节点数据，所有页签和节点抽屉都能点。</p>
+        <div class="cta" style="justify-content:flex-start;margin-top:16px">
+          <a class="btn primary" href="demo/index.html" target="_blank" rel="noopener">打开静态 Demo（无需安装）→</a>
+        </div>
       </div>
       <figure class="shot">
-        <img src="screenshots/console-demo-1.0.png" alt="qmemory demo 加载的 89 节点管理台总览" loading="lazy">
-        <figcaption>qmemory demo 的管理台总览（真实浏览器截图）</figcaption>
+        <img src="screenshots/console-demo-1.0.png" alt="qMemory 静态 Demo 管理台总览：89 节点" loading="lazy">
+        <figcaption>qMemory 静态 Demo 的管理台总览（真实浏览器截图）</figcaption>
       </figure>
     </div>
   </section>
@@ -504,10 +508,10 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
   <section id="starmap" class="reveal" aria-labelledby="starmap-title">
     <div class="kicker">STAR MAP</div>
     <h2 id="starmap-title">星图：每个亮度、每条边权，都能点开看公式</h2>
-    <p class="sub">用进废退：<code>hits</code> 每周 ×0.95（闲置越久越暗）；新鲜度半衰期 30 天；亮度 → 1..5 星（<code>stars = 1 + floor(brightness×5)</code>）。<strong>下面是一张直接能拖的真星图</strong>（qmemory serve 的管理台里是同一套手感的 Obsidian 式画布）。</p>
+    <p class="sub">用进废退：<code>hits</code> 每周 ×0.95（闲置越久越暗）；新鲜度半衰期 30 天；亮度 → 1..5 星（<code>stars = 1 + floor(brightness×5)</code>）。<strong>下面是一张可拖动的交互示意</strong>（qmemory serve 的管理台里是同一套手感的 Obsidian 式画布；真实 89 节点静态 Demo 见上方入口）。</p>
 
     <div class="smdemo" aria-label="qMemory 星图交互演示">
-      <div class="smbar"><span><b>live demo</b> · 拖动节点 · 滚轮缩放 · 拖空白平移 · 悬停高亮邻居 · 点节点看详情</span><button class="copy" type="button" id="smreset">重置视角</button></div>
+      <div class="smbar"><span><b>交互示意</b> · 拖动节点 · 滚轮缩放 · 拖空白平移 · 悬停高亮邻居 · 点节点看详情</span><a class="copy" href="demo/index.html" target="_blank" rel="noopener" style="text-decoration:none">真实 89 节点静态 Demo ↗</a><button class="copy" type="button" id="smreset">重置视角</button></div>
       <div class="smwrap"><canvas id="smcan"></canvas><div id="smtip"></div></div>
       <div class="smlegend">
         <span><i style="background:#8b7cff"></i>judgment</span>
@@ -566,8 +570,8 @@ qmemory promote K --to shared         <span class="c"># 提升到团队域，ori
     <p class="sub"><code>qmemory serve</code> / <code>qmemory demo</code> 直接读 SQLite；默认只绑 <code>127.0.0.1</code>，写请求需 <code>X-QMemory-Token</code>，还可加 <code>--read-only</code>。不需要另起前端服务，也不要求先有 Markdown。</p>
     <div class="shots">
       <figure class="shot">
-        <img src="screenshots/console-graph-1.0.png" alt="qMemory 1.0 深色星云管理台星图" loading="lazy">
-        <figcaption>星图：拖拽节点、滚轮缩放、点空白/按 Esc 清除高亮；大库默认取亮度前 400 节点。</figcaption>
+        <img src="screenshots/console-graph-1.0.png" alt="qMemory 1.0 静态 Demo 星图" loading="lazy">
+        <figcaption>静态 Demo 星图：拖拽节点、滚轮缩放、点空白/按 Esc 清除高亮；大库默认取亮度前 400 节点。</figcaption>
       </figure>
       <figure class="shot">
         <img src="screenshots/console-outcomes-0.12.png" alt="qMemory 结果复盘页" loading="lazy">
@@ -768,7 +772,7 @@ qmemory ui -o ui/index.html             <span class="c"># 单文件静态星图<
       </details>
       <details>
         <summary>怎么直接看效果？Demo 会污染我的项目库吗？</summary>
-        <p>运行 <code>qmemory demo</code>。它把包内脱敏 SQL 加载到 <code>~/.qmemory/demo/demo.db</code>，启动独立管理台并默认打开浏览器；不会写当前项目库，也不会登记到 <code>~/.qmemory/projects.db</code>。Demo 有 89 个节点、386 条边、3 次采用、1 条待复核断言；74 条投研/方法条目正文已清空，不含实际持仓、账户、个人姓名、私有 URL 或内部提示词。可用 <code>--prepare-only</code> / <code>--reset</code> / <code>--stop</code> / <code>--db PATH</code> 控制。</p>
+        <p>运行 <code>qmemory demo</code>。它把包内脱敏 SQL 加载到 <code>~/.qmemory/demo/demo.db</code>，启动独立管理台并默认打开浏览器；不会写当前项目库，也不会登记到 <code>~/.qmemory/projects.db</code>。Demo 有 89 个节点、386 条边、3 次采用、1 条待复核断言；74 条投研/方法条目正文已清空，不含实际持仓、账户、个人姓名、私有 URL 或内部提示词。可用 <code>--prepare-only</code> / <code>--reset</code> / <code>--stop</code> / <code>--db PATH</code> 控制。不想安装？直接打开 <a href="demo/index.html">静态 Demo</a>（同一套数据、无需后端、只读）。</p>
       </details>
       <details>
         <summary>为什么强调「0 第三方依赖」？</summary>

@@ -11,7 +11,7 @@ qmemory demo --prepare-only  # 只准备 demo 数据库，不启动管理台
 默认端口是 `8767`，被占用时自动顺延；实际地址会打印在终端。Demo 不注册到
 `~/.qmemory/projects.db`，也不读写当前项目的 `.qmemory/qMemory.db`。
 
-![qMemory demo 管理台总览](screenshots/console-demo-1.0.png)
+![qMemory 静态 Demo 管理台总览](screenshots/console-demo-1.0.png)
 
 ## 1. 库里有什么
 
@@ -83,3 +83,19 @@ Demo 的「结果复盘」页默认是空的，因为真实记忆库里没有结
 
 Demo 的节点里没有 sources / evidence / outcomes 行，因此相关计数为 0、结果页为空，
 这是数据事实，不是页面错误。
+
+## 6. 无需安装的静态 Demo
+
+不想装 Python 或跑本地服务时，直接打开
+[qMemory 静态 Demo](https://cfanseal.github.io/dsh-qmemory/demo/)。
+
+- 这是 **docs/demo/index.html 单文件**：同一套 89 节点 / 386 条边数据，内嵌 API 响应，
+  用一个只读 fetch shim 替代后端；
+- 总览、星图（拖拽/缩放/清除高亮）、记忆库筛选、节点抽屉、复核、
+  项目页、系统页都能用；
+- 写操作已隐藏，`/api` POST 在静态页里只会返回只读错误；
+- 只显示 Demo 空间，不包含维护者其他已注册项目的路径或名称；
+- 结果复盘页仍为空（Demo 没有 outcomes），这与本地 `qmemory demo` 一致；
+- 首页星图是交互示意；真实 89 节点控制台由这里的静态 Demo 提供。
+
+静态页源文件是 [`docs/demo/index.html`](https://github.com/cfanseal/dsh-qmemory/blob/main/docs/demo/index.html)。

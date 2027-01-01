@@ -177,6 +177,10 @@ Demo 只带 89 个节点、386 条边、3 次采用、1 条待复核断言；`so
 `outcomes` 为空。要测试这些 API，请在 demo 副本上自己写入，或使用项目库。
 说明见 [`DEMO.md`](DEMO.md)。
 
+同一套数据还有一个无需后端的单文件静态版：[`docs/demo/index.html`](demo/index.html)，
+GitHub Pages 地址为 <https://cfanseal.github.io/dsh-qmemory/demo/>；静态页只读，
+用内嵌 API 响应替代本地服务。
+
 ## 10. 边界
 
 - **单机**：1.0 不新增多机同步；现有 sync 命令保留为历史/实验能力，不是主线。

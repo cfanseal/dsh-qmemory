@@ -107,6 +107,13 @@ class TestRepoLayout(unittest.TestCase):
                   "DESIGN_SCOPES.md", "DESIGN_SCOPES_PLUS.md", "DESIGN_ADMIN_UI.md",
                   "API.md", "DESIGN_0.12.md", "DEMO.md"):
             self.assertTrue(Path(ROOT, "docs", f).is_file(), "缺少文档：%s" % f)
+        static_demo = Path(ROOT, "docs", "demo", "index.html")
+        self.assertTrue(static_demo.is_file(), "缺少静态 Demo：docs/demo/index.html")
+        html = static_demo.read_text(encoding="utf-8")
+        for marker in ("qm-static-data", "STATIC DEMO", "qMemory 静态 Demo"):
+            self.assertIn(marker, html)
+        for leaked in ("Thomas", "C:\\Users", "C:/Users"):
+            self.assertNotIn(leaked, html)
 
     def test_runtime_dirs_gitignored(self):
         gi = Path(ROOT, ".gitignore").read_text(encoding="utf-8")
