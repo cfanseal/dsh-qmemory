@@ -111,6 +111,19 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             return {}
 
+    def _discard_body(self, limit: int = 1_000_000) -> None:
+        """在提前返回 403 前读掉小请求体，避免 Windows 客户端收到 TCP RST。"""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            return
+        if n <= 0 or n > limit:
+            return
+        try:
+            self.rfile.read(n)
+        except OSError:
+            pass
+
     def _st(self, readonly: bool = True) -> Store:
         return Store(self.server.qm["db"], readonly=readonly)  # type: ignore[attr-defined]
 
@@ -428,10 +441,13 @@ class Handler(BaseHTTPRequestHandler):
     # ── POST（写；需 token，且 --read-only 下 403）────────────
     def do_POST(self):  # noqa: N802
         if not self._host_ok():
+            self._discard_body()
             return self._json(403, {"error": "bad host"})
         if self.server.qm["readonly"]:  # type: ignore[attr-defined]
+            self._discard_body()
             return self._json(403, {"error": "read-only"})
         if not self._auth():
+            self._discard_body()
             return self._json(403, {"error": "bad token"})
         u = urllib.parse.urlparse(self.path)
         body = self._body()
@@ -676,10 +692,13 @@ def _pid_alive(pid: int) -> bool:
     try:
         if os.name == "nt":
             import ctypes
-            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            # mypy 在 Linux runner 上看不到 Windows-only 的 ctypes.windll。
+            windll = getattr(ctypes, "windll")
+            kernel32 = windll.kernel32
+            h = kernel32.OpenProcess(0x1000, False, int(pid))
             if not h:
                 return False
-            ctypes.windll.kernel32.CloseHandle(h)
+            kernel32.CloseHandle(h)
             return True
         os.kill(int(pid), 0)
         return True
